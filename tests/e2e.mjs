@@ -41,7 +41,8 @@ async function main() {
     return t && t.textContent.includes('第一章');
   }, null, { timeout: 10000 });
   check('正文渲染第一章', (await page.locator('.chapter-title').textContent()).includes('第一章'));
-  check('正文段落渲染', await page.locator('.content p').count() >= 1);
+  check('正文段落渲染', await page.locator('.body-para, .body-subhead').count() >= 1);
+  check('三段式：无释文书隐藏释文区', await page.locator('.note').count() === 0);
 
   // 正文摘录背景
   const summary = await page.locator('.summary-body').textContent();

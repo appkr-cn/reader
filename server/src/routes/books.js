@@ -37,8 +37,14 @@ router.get('/', (_req, res) => {
 router.get('/:id', (req, res) => {
   const book = db.prepare('SELECT * FROM books WHERE id = ?').get(req.params.id);
   if (!book) return res.status(404).json({ error: '书籍不存在' });
-  const chapters = db.prepare('SELECT chapter_index, title, text FROM chapters WHERE book_id = ? ORDER BY chapter_index').all(req.params.id)
-    .map(c => ({ index: c.chapter_index, title: c.title, text: c.text }));
+  const chapters = db.prepare('SELECT chapter_index, title, text, body, notes FROM chapters WHERE book_id = ? ORDER BY chapter_index').all(req.params.id)
+    .map(c => ({
+      index: c.chapter_index,
+      title: c.title,
+      text: c.text,
+      body: c.body ? c.body.split('\n\n') : [],
+      notes: (() => { try { return JSON.parse(c.notes || '[]'); } catch { return []; } })(),
+    }));
   res.json({ ...cleanBook(book), chapters });
 });
 
@@ -67,8 +73,8 @@ router.post('/import', upload.single('file'), async (req, res) => {
       db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, summary, created_at)
                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(id, title, req.body.author || '', categoryId, format, originalname, summary, new Date().toISOString());
-      const ins = db.prepare('INSERT INTO chapters (book_id, chapter_index, title, text) VALUES (?, ?, ?, ?)');
-      chapters.forEach((c, i) => ins.run(id, i, c.title, c.text));
+      const ins = db.prepare('INSERT INTO chapters (book_id, chapter_index, title, text, body, notes) VALUES (?, ?, ?, ?, ?, ?)');
+      chapters.forEach((c, i) => ins.run(id, i, c.title, c.text || '', (c.body || []).join('\n\n'), JSON.stringify(c.notes || [])));
     });
     save();
 

@@ -37,7 +37,9 @@ db.exec(`
     book_id TEXT NOT NULL,
     chapter_index INTEGER NOT NULL,
     title TEXT NOT NULL,
-    text TEXT NOT NULL,
+    text TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '[]',
     FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE
   );
   CREATE INDEX IF NOT EXISTS idx_chapters_book ON chapters(book_id, chapter_index);
@@ -47,6 +49,11 @@ db.exec(`
     value TEXT NOT NULL
   );
 `);
+
+// 迁移：旧库 chapters 表补 body/notes 列（幂等）
+const chapterCols = db.prepare('PRAGMA table_info(chapters)').all().map(c => c.name);
+if (!chapterCols.includes('body')) db.exec("ALTER TABLE chapters ADD COLUMN body TEXT NOT NULL DEFAULT ''");
+if (!chapterCols.includes('notes')) db.exec("ALTER TABLE chapters ADD COLUMN notes TEXT NOT NULL DEFAULT '[]'");
 
 const defaultCategories = ['全部书籍', '文学小说', '技术阅读', '哲学历史', '待读清单'];
 const insertCat = db.prepare('INSERT INTO categories (name, sort_order) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = ?)');

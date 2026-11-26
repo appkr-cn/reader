@@ -3,6 +3,7 @@ const { parsePdf } = require('./parsers/pdf');
 const { parseMd } = require('./parsers/md');
 const { parseTxt } = require('./parsers/txt');
 const { buildSummary } = require('./summary');
+const { layoutChapter } = require('./layout');
 
 const SUPPORTED = new Set(['.pdf', '.md', '.markdown', '.txt']);
 
@@ -48,7 +49,8 @@ async function parseBook(buffer, fileName) {
     throw err;
   }
 
-  return { chapters, summary: buildSummary(chapters) };
+  const layout = chapters.map(layoutChapter);
+  return { chapters: layout, summary: buildSummary(chapters) };
 }
 
 module.exports = { parseBook, SUPPORTED };
