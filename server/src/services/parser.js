@@ -1,8 +1,7 @@
 const path = require('path');
-const { parsePdf, classify } = require('./parsers/pdf');
+const { parsePdf } = require('./parsers/pdf');
 const { parseMd } = require('./parsers/md');
 const { parseTxt } = require('./parsers/txt');
-const { buildSummary } = require('./summary');
 const { layoutChapter } = require('./layout');
 const { buildToc } = require('./toc');
 
@@ -36,7 +35,6 @@ async function parseBook(buffer, fileName) {
     if (pdf.sourceType === 'pdf-image') {
       return {
         chapters: pdf.chapters,
-        summary: pdf.summary,
         toc: pdf.toc,
         sourceType: 'pdf-image',
         pageCount: pdf.pageCount,
@@ -66,7 +64,6 @@ function finishTextParse(raw, sourceType, pageCount) {
   const layout = chapters.map(layoutChapter);
   return {
     chapters: layout,
-    summary: buildSummary(chapters),
     toc: buildToc(chapters),
     sourceType,
     pageCount,

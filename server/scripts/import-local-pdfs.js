@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const db = require('../src/db');
 const { parseBook } = require('../src/services/parser');
+const { buildSkeleton } = require('../src/services/book');
 
 const DIR = process.env.PDF_DIR || 'D:/下载/抖音收藏';
 // 只导入这些已确认有完整中文文字层的文件，排除扫描件/票据
@@ -37,25 +38,27 @@ const uploadsDir = path.join(__dirname, '..', 'data', 'uploads');
     if (exists) { console.log(`[SKIP] 已存在: ${name}`); skipped++; continue; }
 
     const buffer = fs.readFileSync(src);
-    const { chapters, summary } = await parseBook(buffer, name);
+    const { chapters, toc, sourceType, pageCount } = await parseBook(buffer, name);
     const id = crypto.randomUUID();
     const title = path.basename(name, path.extname(name));
     const format = 'pdf';
     const categoryName = inferCategory(title);
     const cat = catStmt.get(categoryName);
     const categoryId = cat ? cat.id : null;
+    const skeleton = buildSkeleton({ chapters, toc, sourceType, title, author: '', format, pageCount });
 
     fs.mkdirSync(uploadsDir, { recursive: true });
     fs.writeFileSync(path.join(uploadsDir, `${id}.${format}`), buffer);
 
     db.transaction(() => {
-      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, summary, created_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(id, title, '', categoryId, format, name, summary, new Date().toISOString());
+      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, source_type, page_count, toc, skeleton, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, title, '', categoryId, format, name, sourceType || 'text', pageCount || 0,
+          JSON.stringify(toc || []), JSON.stringify(skeleton), new Date().toISOString());
       const ins = db.prepare('INSERT INTO chapters (book_id, chapter_index, title, text) VALUES (?, ?, ?, ?)');
-      chapters.forEach((c, i) => ins.run(id, i, c.title, c.text));
+      chapters.forEach((c, i) => ins.run(id, i, c.title, c.text || ''));
     })();
-    console.log(`[OK] ${title} | ${chapters.length} 章 | 摘要 ${summary.length} 字 | 分类 ${categoryName}`);
+    console.log(`[OK] ${title} | ${chapters.length} 章 | 目录 ${toc.length} 项 | 分类 ${categoryName}`);
     imported++;
   }
   console.log(`\n完成: 新导入 ${imported} 本, 跳过 ${skipped} 本`);

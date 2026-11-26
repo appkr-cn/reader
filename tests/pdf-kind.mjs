@@ -51,7 +51,12 @@ async function main() {
   check('分类为 pdf-text', txtDetail.sourceType === 'pdf-text', txtDetail.sourceType);
   check('文本型保留源文件页数', txtDetail.pageCount === 225, String(txtDetail.pageCount));
   check('文本型有真实章节', txtDetail.chapters.length > 10, String(txtDetail.chapters.length));
-  check('文本型有正文', txtDetail.chapters.every(c => c.body.length > 0));
+  check('文本型详情只给元数据', !('body' in txtDetail.chapters[0]),
+    JSON.stringify(txtDetail.chapters[0]));
+  check('文本型骨架为 reflowable', txtDetail.skeleton?.rendition === 'reflowable', txtDetail.skeleton?.rendition);
+  const txtSec = await (await fetch(`${API}/books/${txt.data.id}/sections/3`)).json();
+  check('文本型有正文', Array.isArray(txtSec.body) && txtSec.body.length > 0,
+    JSON.stringify(txtSec).slice(0, 100));
   check('文本型有目录', txtDetail.toc.length > 5, String(txtDetail.toc.length));
 
   console.log(`\n结果: ${pass} 通过, ${fail} 失败`);

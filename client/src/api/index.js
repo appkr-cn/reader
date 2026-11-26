@@ -19,6 +19,8 @@ export const api = {
   books: {
     list: () => request('/books'),
     get: (id) => request(`/books/${id}`),
+    // 按需加载单节正文（骨架只带章节元数据）
+    section: (id, index) => request(`/books/${id}/sections/${index}`),
     import: async (file, meta = {}) => {
       const form = new FormData();
       form.append('file', file);

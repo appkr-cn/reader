@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const db = require('../db');
 const { parseBook } = require('../services/parser');
+const { buildSkeleton, parseSkeleton, loadSection } = require('../services/book');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 80 * 1024 * 1024 } });
@@ -21,12 +22,39 @@ function cleanBook(row) {
     fileName: row.file_name,
     sourceType: row.source_type || 'text',
     pageCount: row.page_count || 0,
-    summary: row.summary,
     toc: (() => { try { return JSON.parse(row.toc || '[]'); } catch { return []; } })(),
     progressChapter: row.progress_chapter,
     progressOffset: row.progress_offset,
     createdAt: row.created_at,
   };
+}
+
+// 旧书没有骨架时，用已缓存章节的元数据即时补建并回填（幂等，不动正文）
+function ensureSkeleton(row) {
+  let skeleton = parseSkeleton(row.skeleton);
+  if (skeleton) return skeleton;
+  const secs = db.prepare(
+    'SELECT chapter_index, title, length(text) AS tlen, length(body) AS blen FROM chapters WHERE book_id = ? ORDER BY chapter_index'
+  ).all(row.id);
+  skeleton = {
+    version: 1,
+    rendition: row.source_type === 'pdf-image' ? 'pre-paginated' : 'reflowable',
+    metadata: {
+      title: row.title || '',
+      author: row.author || '',
+      format: row.format || '',
+      sourceType: row.source_type || 'text',
+      pageCount: row.page_count || 0,
+    },
+    toc: (() => { try { return JSON.parse(row.toc || '[]'); } catch { return []; } })(),
+    sections: secs.map(s => ({
+      index: s.chapter_index,
+      label: s.title,
+      size: Math.max(1, s.tlen || s.blen || 1),
+    })),
+  };
+  db.prepare('UPDATE books SET skeleton = ? WHERE id = ?').run(JSON.stringify(skeleton), row.id);
+  return skeleton;
 }
 
 router.get('/', (_req, res) => {
@@ -37,18 +65,28 @@ router.get('/', (_req, res) => {
   res.json(rows.map(b => ({ ...cleanBook(b), chapterCount: b.chapter_count })));
 });
 
+// 按需加载单节正文：列表只传骨架，正文由此接口逐节取（懒加载）
+router.get('/:id/sections/:index', (req, res) => {
+  const book = db.prepare('SELECT id FROM books WHERE id = ?').get(req.params.id);
+  if (!book) return res.status(404).json({ error: '书籍不存在' });
+  const idx = Number(req.params.index);
+  if (!Number.isInteger(idx) || idx < 0) return res.status(400).json({ error: '章节索引无效' });
+  const section = loadSection(req.params.id, idx);
+  if (!section) return res.status(404).json({ error: '章节不存在' });
+  res.json(section);
+});
+
 router.get('/:id', (req, res) => {
   const book = db.prepare('SELECT * FROM books WHERE id = ?').get(req.params.id);
   if (!book) return res.status(404).json({ error: '书籍不存在' });
-  const chapters = db.prepare('SELECT chapter_index, title, text, body, notes FROM chapters WHERE book_id = ? ORDER BY chapter_index').all(req.params.id)
-    .map(c => ({
-      index: c.chapter_index,
-      title: c.title,
-      text: c.text,
-      body: c.body ? c.body.split('\n\n') : [],
-      notes: (() => { try { return JSON.parse(c.notes || '[]'); } catch { return []; } })(),
-    }));
-  res.json({ ...cleanBook(book), chapters });
+  const skeleton = ensureSkeleton(book);
+  res.json({
+    ...cleanBook(book),
+    skeleton,
+    // 仅章节元数据，正文按 /sections/:index 按需加载
+    chapters: skeleton.sections.map(s => ({ index: s.index, title: s.label, size: s.size })),
+    sectionCount: skeleton.sections.length,
+  });
 });
 
 function normalizeFileName(name) {
@@ -62,26 +100,29 @@ router.post('/import', upload.single('file'), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: '未上传文件' });
     const originalname = normalizeFileName(req.file.originalname);
     const { buffer } = req.file;
-    const { chapters, summary, toc, sourceType = 'text', pageCount = 0 } = await parseBook(buffer, originalname);
+    const { chapters, toc, sourceType = 'text', pageCount = 0 } = await parseBook(buffer, originalname);
     const id = crypto.randomUUID();
     const title = String(req.body.title || '').trim() || path.basename(originalname, path.extname(originalname));
     const categoryId = req.body.categoryId ? Number(req.body.categoryId) : null;
+    const author = req.body.author || '';
     const format = path.extname(originalname).slice(1).toLowerCase();
     const storedName = `${id}.${format}`;
+    const skeleton = buildSkeleton({ chapters, toc, sourceType, title, author, format, pageCount });
 
     fs.mkdirSync(uploadsDir, { recursive: true });
     fs.writeFileSync(path.join(uploadsDir, storedName), buffer);
 
     const save = db.transaction(() => {
-      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, source_type, page_count, summary, toc, created_at)
+      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, source_type, page_count, toc, skeleton, created_at)
                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(id, title, req.body.author || '', categoryId, format, originalname, sourceType, pageCount, summary, JSON.stringify(toc || []), new Date().toISOString());
+        .run(id, title, author, categoryId, format, originalname, sourceType, pageCount,
+          JSON.stringify(toc || []), JSON.stringify(skeleton), new Date().toISOString());
       const ins = db.prepare('INSERT INTO chapters (book_id, chapter_index, title, text, body, notes) VALUES (?, ?, ?, ?, ?, ?)');
       chapters.forEach((c, i) => ins.run(id, i, c.title, c.text || '', (c.body || []).join('\n\n'), JSON.stringify(c.notes || [])));
     });
     save();
 
-    res.status(201).json({ id, title, chapterCount: chapters.length });
+    res.status(201).json({ id, title, chapterCount: chapters.length, skeleton });
   } catch (err) {
     const status = err.code === 'no-text-layer' || err.code === 'empty' ? 422 : 500;
     res.status(status).json({ error: err.message || '导入失败' });

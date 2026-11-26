@@ -1,16 +1,35 @@
 import { defineStore } from 'pinia';
 import { api } from '../api';
 
+const DEFAULT_SETTINGS = {
+  theme: 'eyeCare',
+  fontSize: 18,
+  lineHeight: 1.9,
+  sidebarCollapsed: false,
+  // 正文区排版：栏宽 / 左右内边距 / 段距 / 首行缩进 / 对齐 / 版式 / 双页 / 目录开合
+  measure: 720,
+  padX: 46,
+  paraGap: 14,
+  indent: '2em',
+  align: 'justify',
+  flow: 'paginated',
+  doublePage: false,
+  tocOpen: true,
+};
+
 export const useReaderStore = defineStore('reader', {
   state: () => ({
     categories: [],
     books: [],
     currentBook: null,
     currentChapter: 0,
-    scrollOffset: 0,
     currentPage: 0,
     pageTotal: 1,
-    settings: { theme: 'eyeCare', fontSize: 18, lineHeight: 1.9, sidebarCollapsed: false, tocCollapsed: false },
+    restorePage: null,
+    // 按需加载的正文缓存：`${bookId}:${index}` -> section
+    sections: {},
+    pending: {},
+    settings: { ...DEFAULT_SETTINGS },
     loading: false,
     importing: false,
     importHint: '',
@@ -28,20 +47,31 @@ export const useReaderStore = defineStore('reader', {
       if (this._activeCategory === 'home') return true;
       return this.visibleBooks.length === 0;
     },
-    chapter() {
-      return this.currentBook?.chapters?.[this.currentChapter] || null;
-    },
     chapters() {
       return this.currentBook?.chapters || [];
     },
-    // 全书阅读进度 0-100：已完成章节 + 本章当前页占比（每翻一页都有可见推进）
+    chapterMeta() {
+      return this.chapters[this.currentChapter] || null;
+    },
+    // 当前章正文（按需加载后才有 body/notes）
+    chapter() {
+      if (!this.currentBook) return null;
+      return this.sections[`${this.currentBook.id}:${this.currentChapter}`] || null;
+    },
+    chapterTitle() {
+      return this.chapter?.title || this.chapterMeta?.title || '';
+    },
+    isImageBook() {
+      return this.currentBook?.sourceType === 'pdf-image';
+    },
+    // 全书阅读进度 0-100：已完成章节 + 本章当前页占比
     overallProgress() {
       const total = this.chapters.length;
       if (!total) return 0;
       const pageRatio = (this.currentPage + 1) / this.pageTotal;
-      return Math.round((this.currentChapter + pageRatio) / total * 100);
+      return Math.min(100, Math.round((this.currentChapter + pageRatio) / total * 100));
     },
-    // 本章阅读进度 0-100：按「已读页数 / 本章总页数」计算，首页即为 1/N
+    // 本章阅读进度 0-100：按「已读页数 / 本章总页数」计算
     chapterProgress() {
       return Math.round((this.currentPage + 1) / this.pageTotal * 100);
     },
@@ -56,8 +86,8 @@ export const useReaderStore = defineStore('reader', {
         ]);
         this.categories = cats;
         this.books = books;
-        this.settings = { ...this.settings, ...settings };
-        this.applyTheme();
+        this.settings = { ...DEFAULT_SETTINGS, ...settings };
+        this.applySettings();
         if (books.length) await this.openBook(books[0].id);
       } finally {
         this.loading = false;
@@ -66,7 +96,6 @@ export const useReaderStore = defineStore('reader', {
 
     setCategory(id) {
       this._activeCategory = id;
-      // 离开初始页且当前未打开书籍时，自动打开该分类第一本
       if (!this.homeActive && !this.currentBook && this.visibleBooks.length) {
         this.openBook(this.visibleBooks[0].id);
       }
@@ -78,28 +107,57 @@ export const useReaderStore = defineStore('reader', {
       this.currentBook = null;
       this.currentChapter = 0;
       this.currentPage = 0;
+      this.pageTotal = 1;
     },
 
     async openBook(id) {
       const book = await api.books.get(id);
       this.currentBook = book;
-      this.currentChapter = Math.min(book.progressChapter || 0, Math.max(book.chapters.length - 1, 0));
-      this.currentPage = book.progressOffset || 0;
-      await this.saveProgress();
+      const lastIndex = Math.max((book.chapters?.length || 1) - 1, 0);
+      this.currentChapter = Math.min(book.progressChapter || 0, lastIndex);
+      this.currentPage = 0;
+      this.pageTotal = 1;
+      await this.loadSection(this.currentChapter);
+      // 恢复到上次读到的页：页数要到正文渲染后才知道，这里先记下，由正文组件夹紧
+      this.restorePage = Math.max(0, book.progressOffset || 0);
+    },
+
+    // 按需加载单节正文，成功/失败都写缓存，避免反复请求
+    async loadSection(index) {
+      const book = this.currentBook;
+      if (!book) return null;
+      const key = `${book.id}:${index}`;
+      if (this.sections[key]) return this.sections[key];
+      if (this.pending[key]) return this.pending[key];
+      const req = api.books.section(book.id, index)
+        .then(section => { this.sections[key] = section; return section; })
+        .catch(err => {
+          this.sections[key] = {
+            index, title: book.chapters?.[index]?.title || '', body: [], notes: [], error: err.message,
+          };
+          return this.sections[key];
+        })
+        .finally(() => { delete this.pending[key]; });
+      this.pending[key] = req;
+      return req;
     },
 
     async gotoChapter(index) {
       if (!this.currentBook) return;
-      const total = this.currentBook.chapters.length;
-      this.currentChapter = Math.max(0, Math.min(index, total - 1));
+      const total = this.chapters.length;
+      const target = Math.max(0, Math.min(index, total - 1));
+      if (target === this.currentChapter && this.chapter) return;
+      this.currentChapter = target;
       this.currentPage = 0;
+      this.pageTotal = 1;
+      await this.loadSection(target);
       await this.saveProgress();
     },
 
     nextChapter() { return this.gotoChapter(this.currentChapter + 1); },
     prevChapter() { return this.gotoChapter(this.currentChapter - 1); },
 
-    // 章内翻页，只在本章范围内夹紧；换章由 gotoChapter 统一负责
+    // 章内翻页，只在本章范围内夹紧；换章由目录与章节按钮负责
     async gotoPage(index) {
       if (!this.currentBook) return;
       const target = Math.max(0, Math.min(index, this.pageTotal - 1));
@@ -110,11 +168,21 @@ export const useReaderStore = defineStore('reader', {
     nextPage() { return this.gotoPage(this.currentPage + 1); },
     prevPage() { return this.gotoPage(this.currentPage - 1); },
 
-    // 分页组件测得总页数后调用，夹紧当前页
     setPageTotal(total) {
       this.pageTotal = Math.max(1, total);
       if (this.currentPage > this.pageTotal - 1) {
         this.currentPage = this.pageTotal - 1;
+        this.saveProgress();
+      }
+    },
+
+    // 正文首次测出页数后，恢复上次阅读位置
+    applyRestorePage() {
+      if (this.restorePage == null) return;
+      const target = Math.max(0, Math.min(this.restorePage, this.pageTotal - 1));
+      this.restorePage = null;
+      if (target !== this.currentPage) {
+        this.currentPage = target;
         this.saveProgress();
       }
     },
@@ -127,11 +195,10 @@ export const useReaderStore = defineStore('reader', {
 
     async importBook(file, meta) {
       this.importing = true;
-      this.importHint = '正在解析文件、生成目录与正文缓存…';
+      this.importHint = '正在解析文件、建立目录与骨架…';
       try {
         const result = await api.books.import(file, meta);
-        this.importHint = '解析与缓存完成，正在刷新页面…';
-        // 留出时间让用户看到完成提示，再整页刷新以重新加载解析结果
+        this.importHint = '解析完成，正在刷新页面…';
         await new Promise(resolve => setTimeout(resolve, 700));
         window.location.reload();
         return result;
@@ -180,14 +247,24 @@ export const useReaderStore = defineStore('reader', {
 
     async updateSetting(key, value) {
       this.settings[key] = value;
-      this.applyTheme();
+      this.applySettings();
       await api.settings.save({ [key]: value });
     },
 
-    applyTheme() {
-      document.documentElement.dataset.theme = this.settings.theme;
-      document.documentElement.style.setProperty('--reader-font-size', `${this.settings.fontSize}px`);
-      document.documentElement.style.setProperty('--reader-line-height', this.settings.lineHeight);
+    applySettings() {
+      const s = this.settings;
+      const root = document.documentElement;
+      root.dataset.theme = s.theme;
+      root.style.setProperty('--reader-font-size', `${s.fontSize}px`);
+      root.style.setProperty('--reader-line-height', s.lineHeight);
+      root.style.setProperty('--measure', `${s.measure}px`);
+      root.style.setProperty('--pad-x', `${s.padX}px`);
+      root.style.setProperty('--para-gap', `${s.paraGap}px`);
+      root.style.setProperty('--indent', s.indent);
+      root.style.setProperty('--align', s.align);
     },
+
+    // 兼容旧调用
+    applyTheme() { this.applySettings(); },
   },
 });

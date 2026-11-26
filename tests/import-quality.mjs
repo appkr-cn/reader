@@ -58,9 +58,24 @@ async function main() {
   const books = await (await fetch(`${API}/books`)).json();
   const txtBook = books.find(b => b.fileName === '中文书名_质量测试.txt');
   check('后端文件名无乱码', !!txtBook, books.map(b => b.fileName).join(' | '));
-  check('摘要为正文摘录而非数字',
-    txtBook?.summary.includes('正文') && !/^[\d\s.,·]+$/.test(txtBook.summary), txtBook?.summary.slice(0, 80));
-  check('摘要无目录标签', !/【|】/.test(txtBook?.summary || ''), txtBook?.summary.slice(0, 80));
+
+  // 骨架化：详情只给元数据，正文按需取；摘要字段已移除
+  const detail = await (await fetch(`${API}/books/${txtBook.id}`)).json();
+  check('详情返回骨架与章节元数据',
+    detail.skeleton?.rendition === 'reflowable' && detail.chapters?.length === 2,
+    JSON.stringify({ rendition: detail.skeleton?.rendition, chapters: detail.chapters?.length }));
+  check('详情不含正文与摘要', !('body' in (detail.chapters?.[0] || {})) && !('summary' in detail));
+  const sec = await (await fetch(`${API}/books/${txtBook.id}/sections/0`)).json();
+  check('单节按需加载正文',
+    Array.isArray(sec.body) && sec.body.length > 0 && sec.title.includes('中文文件名测试'),
+    JSON.stringify(sec).slice(0, 100));
+
+  // 打开这本书：正文区无摘要层，目录为文本形态
+  await page.locator('.book-chip', { hasText: '中文书名' }).click();
+  await page.waitForTimeout(800);
+  check('阅读界面无摘要层', await page.locator('.summary-head, .summary-body, .summary-pane').count() === 0);
+  check('文本型目录为章节形态', (await page.locator('.toc-head').textContent()).includes('章节'));
+  check('缩略图目录不出现于文本型', await page.locator('.page-thumb').count() === 0);
 
   await browser.close();
   console.log(`\n结果: ${pass} 通过, ${fail} 失败`);

@@ -82,8 +82,7 @@ function buildImageBook(pageCount) {
     const end = Math.min(start + PAGE_GROUP, pageCount);
     toc.push({ label: `第 ${start + 1}–${end} 页`, chapterIndex: start });
   }
-  const summary = `图片版 PDF · 共 ${pageCount} 页，按源文件逐页呈现；目录每 ${PAGE_GROUP} 页一段。`;
-  return { chapters, summary, toc, sourceType: 'pdf-image', pageCount };
+  return { chapters, toc, sourceType: 'pdf-image', pageCount };
 }
 
 async function parsePdf(buffer) {
