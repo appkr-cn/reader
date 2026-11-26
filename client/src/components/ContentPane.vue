@@ -11,7 +11,7 @@ const props = defineProps({
   chapterProgress: { type: Number, default: 0 },
 });
 
-const emit = defineEmits(['page-change', 'pages-change', 'next-chapter', 'prev-chapter']);
+const emit = defineEmits(['page-change', 'pages-change']);
 
 const viewportRef = ref(null);
 const columnsRef = ref(null);
@@ -72,13 +72,12 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', measure);
 });
 
+// 翻页只负责本章内切页；换章交给右侧章节控件与悬浮目录，避免两套入口冲突
 function prev() {
   if (props.page > 0) emit('page-change', props.page - 1);
-  else emit('prev-chapter');
 }
 function next() {
   if (props.page < totalPages.value - 1) emit('page-change', props.page + 1);
-  else emit('next-chapter');
 }
 </script>
 
@@ -109,9 +108,9 @@ function next() {
 
     <div class="page-bar">
       <div class="page-nav">
-        <button class="page-btn" :disabled="page <= 0 && chapterIndex <= 0" @click="prev">‹ 上一页</button>
+        <button class="page-btn" :disabled="page <= 0" @click="prev">‹ 上一页</button>
         <span class="page-indicator">{{ page + 1 }} / {{ totalPages }} 页 · 本章</span>
-        <button class="page-btn" :disabled="page >= totalPages - 1 && chapterIndex >= chapterTotal - 1" @click="next">下一页 ›</button>
+        <button class="page-btn" :disabled="page >= totalPages - 1" @click="next">下一页 ›</button>
       </div>
       <div class="progress-wrap">
         <div class="progress-label">
@@ -121,7 +120,7 @@ function next() {
         <div class="progress-track"><div class="progress-fill" :style="{ width: overallProgress + '%' }"></div></div>
         <div class="progress-sub">
           <span>本章进度 {{ chapterProgress }}%</span>
-          <span>翻至章末自动进入下一节</span>
+          <span>换章请用右侧「上一章 / 下一章」</span>
         </div>
       </div>
     </div>

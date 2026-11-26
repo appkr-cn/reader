@@ -80,21 +80,16 @@ export const useReaderStore = defineStore('reader', {
     nextChapter() { return this.gotoChapter(this.currentChapter + 1); },
     prevChapter() { return this.gotoChapter(this.currentChapter - 1); },
 
-    // 章内翻页；末页自动进入下一章（不越界）
+    // 章内翻页，只在本章范围内夹紧；换章由 gotoChapter 统一负责
     async gotoPage(index) {
       if (!this.currentBook) return;
-      if (index >= this.pageTotal) {
-        if (this.currentChapter < this.chapters.length - 1) return this.nextChapter();
-        return;
-      }
-      this.currentPage = Math.max(0, index);
+      const target = Math.max(0, Math.min(index, this.pageTotal - 1));
+      if (target === this.currentPage) return;
+      this.currentPage = target;
       await this.saveProgress();
     },
     nextPage() { return this.gotoPage(this.currentPage + 1); },
-    prevPage() {
-      if (this.currentPage > 0) return this.gotoPage(this.currentPage - 1);
-      if (this.currentChapter > 0) return this.prevChapter();
-    },
+    prevPage() { return this.gotoPage(this.currentPage - 1); },
 
     // 分页组件测得总页数后调用，夹紧当前页
     setPageTotal(total) {

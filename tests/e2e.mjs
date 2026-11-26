@@ -86,6 +86,22 @@ async function main() {
   check('翻页偏移已应用', tx !== 'none' && tx !== 'matrix(1, 0, 0, 1, 0, 0)', tx);
   check('进度条显示全书进度', /%/.test(await page.locator('.progress-value').textContent()));
 
+  // 翻页与换章职责分离：翻到章末不会自动换章，边界按钮禁用
+  for (let i = 0; i < 80; i++) {
+    const btn = page.locator('.page-btn').last();
+    if (await btn.isDisabled()) break;
+    await btn.click();
+  }
+  check('章末下一页按钮禁用', await page.locator('.page-btn').last().isDisabled());
+  check('章末仍停留在当前章', (await page.locator('.chapter-title').textContent()).includes('第一章'));
+  for (let i = 0; i < 80; i++) {
+    const btn = page.locator('.page-btn').first();
+    if (await btn.isDisabled()) break;
+    await btn.click();
+  }
+  check('章首上一页按钮禁用', await page.locator('.page-btn').first().isDisabled());
+  check('章首仍停留在当前章', (await page.locator('.chapter-title').textContent()).includes('第一章'));
+
   // 目录悬浮：移开鼠标后自动收起
   await page.mouse.move(700, 500);
   await page.waitForTimeout(250);

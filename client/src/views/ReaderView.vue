@@ -106,8 +106,6 @@ async function onImport(file) {
             :chapter-progress="store.chapterProgress"
             @page-change="store.gotoPage"
             @pages-change="store.setPageTotal"
-            @next-chapter="store.nextChapter"
-            @prev-chapter="store.prevChapter"
           />
         </PaperStack>
 
