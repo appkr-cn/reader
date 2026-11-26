@@ -121,7 +121,11 @@ async function doRemoveCategory() {
   manageOpen.value = false;
 }
 
-onMounted(() => store.init());
+onMounted(async () => {
+  await store.init();
+  // 便于直接分享首页：/?view=home
+  if (new URLSearchParams(window.location.search).get('view') === 'home') store.goHome();
+});
 
 async function onImport(file) {
   try {
