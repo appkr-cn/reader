@@ -34,8 +34,24 @@ async function main() {
   await page.goto(BASE, { waitUntil: 'networkidle' });
   check('页面加载无运行时错误', errors.length === 0, errors.join(' | '));
   check('侧栏分类渲染', await page.locator('.cat-item').count() >= 5);
+  check('侧栏含初始页入口', await page.locator('.home-item').count() === 1);
+  check('顶部导航含初始页入口', await page.locator('.home-chip').count() === 1);
+  check('空书库展示居中导入', await page.locator('.home-import').count() === 1);
+  check('空书库顶部无导入键', await page.locator('.import-chip').count() === 0);
 
-  // 导入入口固定在书单最左端，横向滚动后仍在原位
+  // 从初始页导入 TXT：先给出解析/缓存提示，随后自动刷新页面
+  const hintPromise = page.waitForSelector('.import-hint', { timeout: 10000 })
+    .then(() => page.locator('.import-hint').textContent());
+  const navPromise = page.waitForNavigation({ waitUntil: 'networkidle', timeout: 20000 });
+  await page.locator('.home-import input[type=file]').setInputFiles(txtPath);
+  const hintText = await hintPromise;
+  check('导入显示解析缓存提示', /解析|缓存/.test(hintText), hintText);
+  await navPromise;
+  await page.waitForFunction(() => document.querySelectorAll('.book-chip').length >= 1, null, { timeout: 10000 });
+  check('导入后书籍出现在书名横排', await page.locator('.book-chip').count() >= 1);
+  check('刷新后解析提示消失', await page.locator('.import-hint').count() === 0);
+
+  // 有书时顶部导入键固定在书单最左端，横向滚动后仍在原位
   const importBox = await page.locator('.import-chip').boundingBox();
   const firstBookBox = await page.locator('.book-chip').first().boundingBox().catch(() => null);
   check('导入按钮独立于书单最左侧', importBox && (!firstBookBox || importBox.x < firstBookBox.x),
@@ -45,11 +61,6 @@ async function main() {
   const importBoxAfter = await page.locator('.import-chip').boundingBox();
   check('横向滚动后导入按钮仍固定', Math.abs(importBox.x - importBoxAfter.x) < 2,
     `${importBox.x} -> ${importBoxAfter.x}`);
-
-  // 导入 TXT
-  await page.locator('.import-chip input[type=file]').setInputFiles(txtPath);
-  await page.waitForFunction(() => document.querySelectorAll('.book-chip').length >= 1, null, { timeout: 10000 });
-  check('导入后书籍出现在书名横排', await page.locator('.book-chip').count() >= 1);
 
   const activeChip = page.locator('.book-chip.active');
   check('导入后自动选中书籍', await activeChip.count() === 1);
@@ -193,13 +204,24 @@ async function main() {
   await page.locator('.collapse-btn').click();
   check('侧栏展开生效', await page.locator('.side.collapsed').count() === 0);
 
-  // 分类切换
+  // 分类切换（第 0 项是初始页，第 1 项是全部书籍）
   await page.locator('.cat-item').nth(1).click();
   await page.waitForTimeout(300);
-  check('分类切换后书单过滤', await page.locator('.book-chip').count() === 0);
-  await page.locator('.cat-item').first().click();
+  check('全部书籍分类恢复列表', await page.locator('.book-chip').count() >= 1);
+  await page.locator('.cat-item').nth(2).click();
   await page.waitForTimeout(300);
-  check('切回全部书籍恢复列表', await page.locator('.book-chip').count() >= 1);
+  check('空分类展示初始页', await page.locator('.home-import').count() === 1);
+  check('空分类顶部无导入键', await page.locator('.import-chip').count() === 0);
+  await page.locator('.cat-item').nth(1).click();
+  await page.waitForTimeout(300);
+  check('从空分类切回全部书籍', await page.locator('.book-chip').count() >= 1);
+  // 顶部初始页入口
+  await page.locator('.home-chip').click();
+  await page.waitForTimeout(300);
+  check('顶部初始页入口生效', await page.locator('.home-import').count() === 1);
+  await page.locator('.cat-item').nth(1).click();
+  await page.waitForTimeout(300);
+  check('从初始页切回全部书籍', await page.locator('.book-chip').count() >= 1);
 
   // 进度保存（后端验证）
   await page.getByRole('button', { name: '下一章 →' }).click();

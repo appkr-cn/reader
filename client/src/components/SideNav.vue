@@ -5,8 +5,9 @@ const props = defineProps({
   categories: { type: Array, required: true },
   activeId: { type: [Number, String], default: 1 },
   collapsed: { type: Boolean, default: false },
+  homeActive: { type: Boolean, default: false },
 });
-const emit = defineEmits(['select', 'toggle', 'add', 'reorder']);
+const emit = defineEmits(['select', 'home', 'toggle', 'add', 'reorder']);
 
 const newName = ref('');
 const showAdd = ref(false);
@@ -50,6 +51,20 @@ function move(index, delta) {
     </div>
 
     <nav class="cat-list">
+      <button
+        class="cat-item home-item"
+        :class="{ active: homeActive, 'icon-mode': collapsed }"
+        title="初始页"
+        @click="emit('home')"
+      >
+        <span v-if="!collapsed" class="cat-name">⌂ 初始页</span>
+        <span v-else class="cat-icon-wrap">
+          <svg class="cat-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" />
+          </svg>
+          <span class="cat-popover">初始页</span>
+        </span>
+      </button>
       <button
         v-for="(cat, i) in categories"
         :key="cat.id"
@@ -114,6 +129,7 @@ function move(index, delta) {
 }
 .cat-item:hover { background: var(--bg-paper-edge); }
 .cat-item.active { background: var(--accent-soft); color: var(--accent); }
+.home-item { border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; margin-bottom: 8px; font-weight: 500; }
 .cat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cat-move { display: flex; gap: 4px; }
 .cat-move i { font-style: normal; padding: 0 4px; }

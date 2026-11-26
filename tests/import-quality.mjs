@@ -32,7 +32,10 @@ async function main() {
   await page.goto(BASE, { waitUntil: 'networkidle' });
 
   // 1) 扫描版 PDF 归入图片型，原样分页导入（不再拒绝）
-  await page.locator('.import-chip input[type=file]').setInputFiles(scanPdf);
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: 'networkidle', timeout: 30000 }),
+    page.locator('.home-import input[type=file]').setInputFiles(scanPdf),
+  ]);
   await page.waitForFunction(() => document.querySelector('.book-chip')?.textContent.includes('中国历代诗词'),
     null, { timeout: 15000 });
   const scanBooks = await (await fetch(`${API}/books`)).json();
@@ -42,8 +45,11 @@ async function main() {
   check('扫描版 PDF 有页段目录', Array.isArray(scanBooks[0].toc) && scanBooks[0].toc.length > 0,
     JSON.stringify(scanBooks[0].toc?.length));
 
-  // 2) 中文文件名 TXT 正常导入且名称正确
-  await page.locator('.import-chip input[type=file]').setInputFiles(cnTxt);
+  // 2) 中文文件名 TXT 正常导入且名称正确（有书时走顶部导入键）
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: 'networkidle', timeout: 20000 }),
+    page.locator('.import-chip input[type=file]').setInputFiles(cnTxt),
+  ]);
   await page.waitForFunction(() => document.querySelector('.book-chip')?.textContent.includes('中文书名'),
     null, { timeout: 10000 });
   const chipTexts = await page.locator('.book-chip').allTextContents();

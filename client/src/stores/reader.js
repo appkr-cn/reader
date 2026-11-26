@@ -12,6 +12,8 @@ export const useReaderStore = defineStore('reader', {
     pageTotal: 1,
     settings: { theme: 'eyeCare', fontSize: 18, lineHeight: 1.9, sidebarCollapsed: false, tocCollapsed: false },
     loading: false,
+    importing: false,
+    importHint: '',
   }),
 
   getters: {
@@ -20,6 +22,11 @@ export const useReaderStore = defineStore('reader', {
       const id = state._activeCategory ?? 1;
       if (!id || id === 1) return state.books;
       return state.books.filter((b) => b.categoryId === id);
+    },
+    // 初始页：显式选择「初始页」或当前分类没有书籍时展示
+    homeActive() {
+      if (this._activeCategory === 'home') return true;
+      return this.visibleBooks.length === 0;
     },
     chapter() {
       return this.currentBook?.chapters?.[this.currentChapter] || null;
@@ -59,6 +66,18 @@ export const useReaderStore = defineStore('reader', {
 
     setCategory(id) {
       this._activeCategory = id;
+      // 离开初始页且当前未打开书籍时，自动打开该分类第一本
+      if (!this.homeActive && !this.currentBook && this.visibleBooks.length) {
+        this.openBook(this.visibleBooks[0].id);
+      }
+    },
+
+    // 回到初始页：不进入任何书籍，直接展示居中导入入口
+    goHome() {
+      this._activeCategory = 'home';
+      this.currentBook = null;
+      this.currentChapter = 0;
+      this.currentPage = 0;
     },
 
     async openBook(id) {
@@ -107,10 +126,20 @@ export const useReaderStore = defineStore('reader', {
     },
 
     async importBook(file, meta) {
-      const result = await api.books.import(file, meta);
-      await this.init();
-      await this.openBook(result.id);
-      return result;
+      this.importing = true;
+      this.importHint = '正在解析文件、生成目录与正文缓存…';
+      try {
+        const result = await api.books.import(file, meta);
+        this.importHint = '解析与缓存完成，正在刷新页面…';
+        // 留出时间让用户看到完成提示，再整页刷新以重新加载解析结果
+        await new Promise(resolve => setTimeout(resolve, 700));
+        window.location.reload();
+        return result;
+      } catch (e) {
+        this.importing = false;
+        this.importHint = '';
+        throw e;
+      }
     },
 
     async removeBook(id) {

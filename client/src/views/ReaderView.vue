@@ -9,6 +9,7 @@ import PaperStack from '../components/PaperStack.vue';
 import ContentPane from '../components/ContentPane.vue';
 import PdfPagePane from '../components/PdfPagePane.vue';
 import ControlBar from '../components/ControlBar.vue';
+import HomePane from '../components/HomePane.vue';
 
 const store = useReaderStore();
 const settingsOpen = ref(false);
@@ -62,7 +63,10 @@ onMounted(() => store.init());
 
 async function onImport(file) {
   try {
-    await store.importBook(file, { categoryId: store.activeCategoryId === 1 ? null : store.activeCategoryId });
+    // 在初始页导入时归入「全部书籍」，在分类内导入则归入该分类
+    const categoryId = store.activeCategoryId === 1 || store.activeCategoryId === 'home'
+      ? null : store.activeCategoryId;
+    await store.importBook(file, { categoryId });
   } catch (e) {
     alert('导入失败：' + e.message);
     await store.init();
@@ -77,16 +81,27 @@ async function onImport(file) {
       :categories="store.categories"
       :active-id="store.activeCategoryId"
       :collapsed="!!store.settings.sidebarCollapsed"
+      :home-active="store.homeActive"
       @select="store.setCategory"
+      @home="store.goHome"
       @toggle="store.updateSetting('sidebarCollapsed', !store.settings.sidebarCollapsed)"
       @add="store.addCategory"
       @reorder="store.reorderCategories"
     />
 
     <main class="main">
-      <BookStrip :books="store.visibleBooks" :active-id="book?.id || ''" @select="store.openBook" @import="onImport" />
+      <BookStrip
+        :books="store.visibleBooks"
+        :active-id="book?.id || ''"
+        :home-active="store.homeActive"
+        @select="store.openBook"
+        @home="store.goHome"
+        @import="onImport"
+      />
 
-      <section class="core">
+      <HomePane v-if="store.homeActive" @import="onImport" />
+
+      <section v-else class="core">
         <SummaryPane :summary="book?.summary || ''" :title="book?.title" :source-type="book?.sourceType || ''" />
 
         <TocPane
@@ -158,6 +173,14 @@ async function onImport(file) {
     </div>
 
     <div v-if="store.loading" class="loading">加载中…</div>
+
+    <div v-if="store.importing" class="import-overlay">
+      <div class="import-card">
+        <div class="import-spinner"></div>
+        <div class="import-hint">{{ store.importHint }}</div>
+        <div class="import-sub">解析完成后将自动刷新页面</div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -190,4 +213,22 @@ async function onImport(file) {
 .setting-pop button.danger:hover:not(:disabled) { border-color: #c0392b; color: #c0392b; }
 .setting-pop button:disabled { opacity: 0.4; cursor: default; }
 .loading { position: absolute; top: 12px; right: 16px; font-size: 12px; color: var(--text-muted); }
+.import-overlay {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--bg-paper) 78%, transparent);
+}
+.import-card {
+  min-width: 280px; padding: 30px 36px; text-align: center;
+  background: var(--bg-panel); border: 1px solid var(--border);
+  border-radius: 12px; box-shadow: 0 8px 30px var(--bg-paper-shadow);
+}
+.import-spinner {
+  width: 30px; height: 30px; margin: 0 auto 16px;
+  border: 3px solid var(--border); border-top-color: var(--accent);
+  border-radius: 50%; animation: import-spin 0.8s linear infinite;
+}
+@keyframes import-spin { to { transform: rotate(360deg); } }
+.import-hint { font-size: 14px; color: var(--text-main); }
+.import-sub { margin-top: 8px; font-size: 12px; color: var(--text-muted); }
 </style>
