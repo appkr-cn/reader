@@ -114,12 +114,12 @@ function next() {
       </div>
       <div class="progress-wrap">
         <div class="progress-label">
-          <span>全书阅读进度</span>
-          <span class="progress-value">{{ overallProgress }}% · 第 {{ chapterIndex + 1 }} / {{ chapterTotal }} 节</span>
+          <span>本章阅读进度 · 翻页同步</span>
+          <span class="progress-value">{{ chapterProgress }}% · 第 {{ chapterIndex + 1 }} / {{ chapterTotal }} 节</span>
         </div>
-        <div class="progress-track"><div class="progress-fill" :style="{ width: overallProgress + '%' }"></div></div>
+        <div class="progress-track"><div class="progress-fill" :style="{ width: chapterProgress + '%' }"></div></div>
         <div class="progress-sub">
-          <span>本章进度 {{ chapterProgress }}%</span>
+          <span>全书进度 {{ overallProgress }}%</span>
           <span>换章请用右侧「上一章 / 下一章」</span>
         </div>
       </div>

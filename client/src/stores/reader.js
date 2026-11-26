@@ -27,16 +27,16 @@ export const useReaderStore = defineStore('reader', {
     chapters() {
       return this.currentBook?.chapters || [];
     },
-    // 全书阅读进度 0-100：已完成章节 + 本章内页比例
+    // 全书阅读进度 0-100：已完成章节 + 本章当前页占比（每翻一页都有可见推进）
     overallProgress() {
       const total = this.chapters.length;
       if (!total) return 0;
-      const pageRatio = this.pageTotal > 1 ? this.currentPage / (this.pageTotal - 1) : 1;
+      const pageRatio = (this.currentPage + 1) / this.pageTotal;
       return Math.round((this.currentChapter + pageRatio) / total * 100);
     },
-    // 本章阅读进度 0-100
+    // 本章阅读进度 0-100：按「已读页数 / 本章总页数」计算，首页即为 1/N
     chapterProgress() {
-      return this.pageTotal > 1 ? Math.round(this.currentPage / (this.pageTotal - 1) * 100) : 100;
+      return Math.round((this.currentPage + 1) / this.pageTotal * 100);
     },
   },
 

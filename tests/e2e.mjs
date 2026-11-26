@@ -78,13 +78,18 @@ async function main() {
   }));
   check('列宽等于视口宽（分页不露相邻列）', Math.abs(colGeom.w - colGeom.cw) <= 1, JSON.stringify(colGeom));
   const pageBefore = await page.locator('.page-indicator').textContent();
+  const fillBefore = await page.locator('.progress-fill').evaluate(el => el.style.width);
   await page.locator('.page-btn').last().click();
   await page.waitForTimeout(200);
   check('章内下一页生效', (await page.locator('.page-indicator').textContent()) !== pageBefore,
     pageBefore + ' -> ' + (await page.locator('.page-indicator').textContent()));
   const tx = await page.locator('.page-columns').evaluate(el => getComputedStyle(el).transform);
   check('翻页偏移已应用', tx !== 'none' && tx !== 'matrix(1, 0, 0, 1, 0, 0)', tx);
-  check('进度条显示全书进度', /%/.test(await page.locator('.progress-value').textContent()));
+  const fillAfter = await page.locator('.progress-fill').evaluate(el => el.style.width);
+  check('进度条随翻页同步推进', fillBefore !== fillAfter, `${fillBefore} -> ${fillAfter}`);
+  const pv = (await page.locator('.progress-value').textContent()).match(/(\d+)%/);
+  check('进度条数值等于本章进度', !!pv && parseFloat(fillAfter) === Number(pv[1]),
+    `${fillAfter} vs ${pv?.[1]}`);
 
   // 翻页与换章职责分离：翻到章末不会自动换章，边界按钮禁用
   for (let i = 0; i < 80; i++) {
