@@ -7,8 +7,8 @@ defineProps({
 
 <template>
   <div class="summary" :title="title">
-    <div class="summary-head">内容摘要 · 背景层</div>
-    <div class="summary-body">{{ summary || '导入书籍后自动生成摘要' }}</div>
+    <div class="summary-head">正文摘录 · 背景层</div>
+    <div class="summary-body">{{ summary || '导入书籍后自动生成正文摘录' }}</div>
   </div>
 </template>
 

@@ -47,8 +47,9 @@ async function main() {
 
   const books = await (await fetch(`${API}/books`)).json();
   check('后端文件名无乱码', books[0].fileName === '中文书名_质量测试.txt', books[0].fileName);
-  check('摘要为可读中文而非数字',
-    books[0].summary.includes('中文') && !/^[\d\s.,·]+$/.test(books[0].summary), books[0].summary.slice(0, 80));
+  check('摘要为正文摘录而非数字',
+    books[0].summary.includes('正文') && !/^[\d\s.,·]+$/.test(books[0].summary), books[0].summary.slice(0, 80));
+  check('摘要无目录标签', !/【|】/.test(books[0].summary), books[0].summary.slice(0, 80));
 
   await browser.close();
   console.log(`\n结果: ${pass} 通过, ${fail} 失败`);

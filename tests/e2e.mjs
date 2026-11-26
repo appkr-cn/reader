@@ -43,9 +43,10 @@ async function main() {
   check('正文渲染第一章', (await page.locator('.chapter-title').textContent()).includes('第一章'));
   check('正文段落渲染', await page.locator('.content p').count() >= 1);
 
-  // 摘要背景
+  // 正文摘录背景
   const summary = await page.locator('.summary-body').textContent();
-  check('灰度摘要自动生成', summary.includes('第一章') && summary.length > 10, summary.slice(0, 60));
+  check('正文摘录背景生成', summary.includes('正文') && summary.length > 10, summary.slice(0, 60));
+  check('正文摘录无目录标签', !/【|】/.test(summary), summary.slice(0, 60));
 
   // 翻页
   await page.getByRole('button', { name: '下一章 →' }).click();
