@@ -14,7 +14,7 @@ defineProps({
 
 <style scoped>
 .summary {
-  width: 25%; flex: 0 0 25%; padding: 24px 20px; overflow: hidden;
+  width: 18%; flex: 0 0 18%; padding: 24px 18px; overflow: hidden;
   color: var(--text-summary); user-select: none; pointer-events: none;
 }
 .summary-head { font-size: 11px; letter-spacing: 2px; margin-bottom: 20px; opacity: 0.7; }

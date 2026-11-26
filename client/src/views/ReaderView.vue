@@ -4,6 +4,7 @@ import { useReaderStore } from '../stores/reader';
 import SideNav from '../components/SideNav.vue';
 import BookStrip from '../components/BookStrip.vue';
 import SummaryPane from '../components/SummaryPane.vue';
+import TocPane from '../components/TocPane.vue';
 import PaperStack from '../components/PaperStack.vue';
 import ContentPane from '../components/ContentPane.vue';
 import ControlBar from '../components/ControlBar.vue';
@@ -67,8 +68,8 @@ async function onImport(file) {
   }
 }
 
-async function onProgress(offset) {
-  await store.saveProgress(Math.round(offset));
+function toggleToc() {
+  store.updateSetting('tocCollapsed', !store.settings.tocCollapsed);
 }
 </script>
 
@@ -90,6 +91,14 @@ async function onProgress(offset) {
       <section class="core">
         <SummaryPane :summary="book?.summary || ''" :title="book?.title" />
 
+        <TocPane
+          :chapters="store.chapters"
+          :active-index="store.currentChapter"
+          :collapsed="!!store.settings.tocCollapsed"
+          @select="store.gotoChapter"
+          @toggle="toggleToc"
+        />
+
         <PaperStack>
           <ContentPane
             ref="contentRef"
@@ -97,7 +106,13 @@ async function onProgress(offset) {
             :book-title="book?.title || ''"
             :chapter-index="store.currentChapter"
             :chapter-total="book?.chapters?.length || 0"
-            @scroll="onProgress"
+            :page="store.currentPage"
+            :overall-progress="store.overallProgress"
+            :chapter-progress="store.chapterProgress"
+            @page-change="store.gotoPage"
+            @pages-change="store.setPageTotal"
+            @next-chapter="store.nextChapter"
+            @prev-chapter="store.prevChapter"
           />
         </PaperStack>
 

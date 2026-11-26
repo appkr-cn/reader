@@ -9,7 +9,10 @@ const tmp = path.join(process.cwd(), 'tests', 'fixtures');
 fs.mkdirSync(tmp, { recursive: true });
 
 const txtPath = path.join(tmp, 'e2e-book.txt');
-fs.writeFileSync(txtPath, '第一章 开始\n这是端到端测试的第一章正文，内容需要被正确解析并显示在阅读器中。\n\n第二章 过程\n这是第二章的正文，用于验证翻页功能是否正常。\n\n第三章 结束\n这是第三章的正文，用于验证进度保存。\n');
+const longChapter = Array.from({ length: 45 }, (_, i) =>
+  `这是第一章的第${i + 1}段正文内容，用于验证固定高度分页功能是否正常工作，文字足够多以便产生多个页面。`
+).join('\n\n');
+fs.writeFileSync(txtPath, `第一章 开始\n这是端到端测试的第一章正文，内容需要被正确解析并显示在阅读器中。\n\n${longChapter}\n\n第二章 过程\n这是第二章的正文，用于验证翻页功能是否正常。\n\n第三章 结束\n这是第三章的正文，用于验证进度保存。\n`);
 
 let pass = 0, fail = 0;
 function check(name, ok, detail = '') {
@@ -43,6 +46,45 @@ async function main() {
   check('正文渲染第一章', (await page.locator('.chapter-title').textContent()).includes('第一章'));
   check('正文段落渲染', await page.locator('.body-para, .body-subhead').count() >= 1);
   check('三段式：无释文书隐藏释文区', await page.locator('.note').count() === 0);
+
+  // 目录面板
+  check('目录渲染章节项', await page.locator('.toc-item').count() === 3);
+  check('目录当前章高亮', (await page.locator('.toc-item.active .toc-name').textContent()).includes('第一章'));
+  await page.locator('.toc-item').nth(2).click();
+  await page.waitForFunction(() => document.querySelector('.chapter-title')?.textContent.includes('第三章'), null, { timeout: 5000 });
+  check('目录点击跳转章节', (await page.locator('.chapter-title').textContent()).includes('第三章'));
+  await page.locator('.toc-item').first().click();
+  await page.waitForFunction(() => document.querySelector('.chapter-title')?.textContent.includes('第一章'), null, { timeout: 5000 });
+
+  // 固定高度分页
+  await page.waitForFunction(() => {
+    const m = document.querySelector('.page-indicator')?.textContent.match(/(\d+)\s*\/\s*(\d+)/);
+    return m && Number(m[2]) >= 2;
+  }, null, { timeout: 5000 });
+  check('长章自动分为多页', Number((await page.locator('.page-indicator').textContent()).match(/\/\s*(\d+)/)[1]) >= 2);
+  const colGeom = await page.locator('.page-columns').evaluate(el => ({
+    w: el.clientWidth, scroll: el.scrollWidth, cw: parseFloat(getComputedStyle(el).columnWidth),
+  }));
+  check('列宽等于视口宽（分页不露相邻列）', Math.abs(colGeom.w - colGeom.cw) <= 1, JSON.stringify(colGeom));
+  const pageBefore = await page.locator('.page-indicator').textContent();
+  await page.locator('.page-btn').last().click();
+  await page.waitForTimeout(200);
+  check('章内下一页生效', (await page.locator('.page-indicator').textContent()) !== pageBefore,
+    pageBefore + ' -> ' + (await page.locator('.page-indicator').textContent()));
+  const tx = await page.locator('.page-columns').evaluate(el => getComputedStyle(el).transform);
+  check('翻页偏移已应用', tx !== 'none' && tx !== 'matrix(1, 0, 0, 1, 0, 0)', tx);
+  check('进度条显示全书进度', /%/.test(await page.locator('.progress-value').textContent()));
+
+  // 目录折叠/展开 + 持久化
+  await page.locator('.fold').click();
+  await page.waitForTimeout(200);
+  check('目录折叠为窄栏', await page.locator('.toc.collapsed .toc-rail').count() === 1);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(600);
+  check('目录折叠状态刷新后保持', await page.locator('.toc.collapsed').count() === 1);
+  await page.locator('.toc-rail').click();
+  await page.waitForTimeout(200);
+  check('目录展开恢复列表', await page.locator('.toc.collapsed').count() === 0);
 
   // 正文摘录背景
   const summary = await page.locator('.summary-body').textContent();
