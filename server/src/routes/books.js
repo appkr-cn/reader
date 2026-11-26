@@ -9,7 +9,7 @@ const { parseBook } = require('../services/parser');
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 80 * 1024 * 1024 } });
 
-const uploadsDir = path.join(__dirname, '..', 'data', 'uploads');
+const uploadsDir = path.join(__dirname, '..', '..', 'data', 'uploads');
 
 function cleanBook(row) {
   return {

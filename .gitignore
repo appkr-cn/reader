@@ -4,5 +4,6 @@ server/data/*.db
 server/data/*.db-*
 server/data/uploads/*
 !server/data/uploads/.gitkeep
+server/src/data/
 .DS_Store
 *.log
