@@ -151,6 +151,7 @@ async function onImport(file) {
 
     <main class="main">
       <BookStrip
+        v-if="!store.homeActive"
         :books="store.visibleBooks"
         :active-id="book?.id || ''"
         :home-active="store.homeActive"
@@ -159,7 +160,7 @@ async function onImport(file) {
         @import="onImport"
       />
 
-      <HomePane v-if="store.homeActive" @import="onImport" />
+      <HomePane v-if="store.homeActive" @import="onImport" @home="store.goHome" />
 
       <section v-else class="reader" :class="{ 'chrome-hidden': chromeHidden }">
         <header class="topbar">

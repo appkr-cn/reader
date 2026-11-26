@@ -1,0 +1,211 @@
+/* ============================================================================
+   全站设计令牌 — 参考 takahoshino.github.io/wenku8reader 的档案 / 战术 UI
+   ----------------------------------------------------------------------------
+   规则：应用外壳、导航、首页与所有新模块只使用 --app-* 令牌；
+   阅读器四套主题（eyeCare / yabei / sepia / dark）属于受保护区，
+   继续使用 --bg-page / --text-main 等旧令牌，不要用本文件覆盖。
+   文档：docs/design-system.md
+   ============================================================================ */
+
+:root,
+html[data-ui="light"] {
+  color-scheme: light;
+
+  /* 骨架色：白 · 近黑 · 冷灰 */
+  --app-bg: #f4f5f3;
+  --app-bg-2: #eceee9;
+  --app-panel: #ffffff;
+  --app-panel-soft: #fafbf9;
+  --app-ink: #0b0d0c;
+  --app-muted: #545b58;
+  --app-dim: #868d8a;
+  --app-line: rgba(12, 14, 13, 0.13);
+  --app-line-strong: rgba(12, 14, 13, 0.32);
+  --app-line-faint: rgba(12, 14, 13, 0.06);
+
+  /* 系统色：单一高亮黄绿，只做标记、编号、激活态，不做大面积铺色 */
+  --app-accent: #53ff18;
+  --app-accent-strong: #2f9c09;
+  --app-accent-ink: #06120a;
+  --app-accent-soft: rgba(83, 255, 24, 0.22);
+  --app-accent-line: rgba(47, 156, 9, 0.45);
+
+  --app-shadow: 0 26px 60px -46px rgba(10, 14, 12, 0.35);
+  --app-shadow-lift: 0 18px 40px -30px rgba(10, 14, 12, 0.42);
+  --app-glow: 0 0 30px -12px rgba(83, 255, 24, 0.35);
+
+  /* 书封材质：纸白 / 石白 / 墨黑，全部取自骨架色阶 */
+  --app-cover-paper: #f2f1ec;
+  --app-cover-paper-ink: #141614;
+  --app-cover-stone: #dfe2dc;
+  --app-cover-stone-ink: #161916;
+  --app-cover-ink: #0b0d0c;
+  --app-cover-ink-text: #f1f3f2;
+
+  --app-grid: rgba(12, 14, 13, 0.045);
+  --app-scan: rgba(12, 14, 13, 0.025);
+  --app-backdrop: rgba(244, 245, 243, 0.82);
+
+  /* 字体 */
+  --app-sans: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --app-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas,
+    "JetBrains Mono", "Courier New", monospace;
+  --app-serif: "Source Han Serif SC", "Songti SC", "Noto Serif SC", Georgia, serif;
+
+  /* 尺度 */
+  --app-nav-w: 232px;
+  --app-nav-w-collapsed: 68px;
+  --app-rule: 1px;
+  --app-radius: 3px;
+  --app-cut: 10px;
+
+  /* 动效 */
+  --app-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --app-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --app-dur: 0.28s;
+}
+
+html[data-ui="dark"] {
+  color-scheme: dark;
+
+  --app-bg: #0a0b0b;
+  --app-bg-2: #0f1111;
+  --app-panel: #121414;
+  --app-panel-soft: #171919;
+  --app-ink: #f1f3f2;
+  --app-muted: #99a09e;
+  --app-dim: #626966;
+  --app-line: rgba(255, 255, 255, 0.12);
+  --app-line-strong: rgba(255, 255, 255, 0.26);
+  --app-line-faint: rgba(255, 255, 255, 0.05);
+
+  --app-accent: #53ff18;
+  --app-accent-strong: #53ff18;
+  --app-accent-ink: #06120a;
+  --app-accent-soft: rgba(83, 255, 24, 0.14);
+  --app-accent-line: rgba(83, 255, 24, 0.45);
+
+  --app-shadow: 0 30px 70px -44px rgba(0, 0, 0, 0.95);
+  --app-shadow-lift: 0 24px 50px -34px rgba(0, 0, 0, 0.9);
+  --app-glow: 0 0 34px -8px rgba(83, 255, 24, 0.35);
+
+  --app-cover-paper: #171919;
+  --app-cover-paper-ink: #e9ece8;
+  --app-cover-stone: #202323;
+  --app-cover-stone-ink: #dfe3de;
+  --app-cover-ink: #f1f3f2;
+  --app-cover-ink-text: #0b0d0c;
+
+  --app-grid: rgba(255, 255, 255, 0.05);
+  --app-scan: rgba(255, 255, 255, 0.02);
+  --app-backdrop: rgba(10, 11, 11, 0.84);
+}
+
+/* --------------------------------------------------------------- 通用元件 */
+.app-label {
+  font-family: var(--app-mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--app-dim);
+}
+
+.app-num {
+  font-family: var(--app-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--app-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-rule {
+  height: 1px;
+  background: var(--app-line);
+  border: 0;
+}
+
+/* 点状引导线，用于章节标题与模块标题 */
+.app-dots {
+  flex: 1;
+  height: 1px;
+  background-image: radial-gradient(circle, var(--app-line-strong) 1px, transparent 1px);
+  background-size: 5px 1px;
+  background-repeat: repeat-x;
+  opacity: 0.6;
+}
+
+/* 切角：参考站点的工业卡片轮廓 */
+.app-cut {
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--app-cut)) 0,
+    100% var(--app-cut),
+    100% 100%,
+    0 100%
+  );
+}
+
+.app-card {
+  background: var(--app-panel);
+  border: var(--app-rule) solid var(--app-line);
+  border-radius: var(--app-radius);
+  box-shadow: var(--app-shadow);
+}
+
+/* 四角标记：给重要卡片增加“档案框”感 */
+.app-corners {
+  position: relative;
+}
+.app-corners::before,
+.app-corners::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: var(--app-line-strong);
+  border-style: solid;
+  pointer-events: none;
+}
+.app-corners::before {
+  top: -1px;
+  left: -1px;
+  border-width: 1px 0 0 1px;
+}
+.app-corners::after {
+  right: -1px;
+  bottom: -1px;
+  border-width: 0 1px 1px 0;
+}
+
+/* 网格背景：整站底纹 */
+.app-grid-bg {
+  background-image:
+    linear-gradient(to right, var(--app-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--app-grid) 1px, transparent 1px);
+  background-size: 56px 56px;
+  background-position: -1px -1px;
+}
+
+/* 焦点框：键盘可访问，不使用荧光绿大面积填充 */
+.app-focus:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--app-accent-strong);
+  outline-offset: 2px;
+}
+
+/* 入场揭示 */
+@keyframes app-reveal {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.app-reveal {
+  animation: app-reveal 0.55s var(--app-ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-reveal { animation: none; }
+  * { scroll-behavior: auto !important; }
+}

@@ -1,61 +1,1082 @@
 <script setup>
-const props = defineProps({
-  title: { type: String, default: '' },
-});
-const emit = defineEmits(['import']);
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { useReaderStore } from '../stores/reader';
+import BookShelf3D from './BookShelf3D.vue';
+import BookCoverGrid from './BookCoverGrid.vue';
 
+const emit = defineEmits(['import', 'home']);
+const store = useReaderStore();
+
+const fileInput = ref(null);
+const searchInput = ref(null);
+const view = ref('discover');
+const index = ref(0);
+const searchOpen = ref(false);
+const query = ref('');
+const searchIndex = ref(0);
+const meOpen = ref(false);
+
+const books = computed(() =>
+  [...store.books].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+);
+const current = computed(() => books.value[index.value] || null);
+
+const categoryCount = computed(() =>
+  store.categories.filter(c => c.name !== '全部书籍').length
+);
+const readingCount = computed(() => books.value.filter(b => (b.progressChapter || 0) > 0).length);
+const chapterTotal = computed(() => books.value.reduce((n, b) => n + (b.chapterCount || 0), 0));
+
+const currentCategory = computed(() => {
+  if (!current.value) return '未分类';
+  const c = store.categories.find(x => x.id === current.value.categoryId);
+  return c ? c.name : '未分类';
+});
+const currentProgress = computed(() => {
+  const b = current.value;
+  if (!b || !b.chapterCount) return 0;
+  return Math.min(100, Math.round((b.progressChapter || 0) / b.chapterCount * 100));
+});
+const currentStatus = computed(() => {
+  const b = current.value;
+  if (!b) return '';
+  if ((b.progressChapter || 0) > 0) return `阅读中 ${currentProgress.value}%`;
+  return '尚未开始';
+});
+
+const results = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  if (!q) return books.value;
+  return books.value.filter(b => {
+    const c = store.categories.find(x => x.id === b.categoryId);
+    return [b.title, b.author, c?.name, b.format]
+      .filter(Boolean)
+      .some(v => String(v).toLowerCase().includes(q));
+  });
+});
+
+watch(books, (list) => {
+  if (index.value > list.length - 1) index.value = Math.max(0, list.length - 1);
+});
+watch(query, () => { searchIndex.value = 0; });
+watch(results, (list) => {
+  if (searchIndex.value > list.length - 1) searchIndex.value = Math.max(0, list.length - 1);
+});
+
+function pad(n) { return String(n).padStart(2, '0'); }
+function pad3(n) { return String(n).padStart(3, '0'); }
+function step(delta) {
+  const n = books.value.length;
+  if (!n) return;
+  index.value = (index.value + delta + n) % n;
+}
+function select(i) { index.value = i; }
+async function openBook(book) {
+  if (!book) return;
+  searchOpen.value = false;
+  meOpen.value = false;
+  await store.openFromHome(book.id);
+}
+function pickFile() { fileInput.value?.click(); }
 function onFile(e) {
   const file = e.target.files?.[0];
   if (file) emit('import', file);
   e.target.value = '';
 }
+
+function openSearch() {
+  meOpen.value = false;
+  searchOpen.value = true;
+  query.value = '';
+  searchIndex.value = 0;
+  nextTick(() => searchInput.value?.focus());
+}
+function closeSearch() { searchOpen.value = false; }
+function moveResult(d) {
+  const n = results.value.length;
+  if (!n) return;
+  searchIndex.value = (searchIndex.value + d + n) % n;
+}
+function openResult() {
+  const b = results.value[searchIndex.value];
+  if (b) openBook(b);
+}
+function goDiscover() { view.value = 'discover'; meOpen.value = false; }
+function goShelf() { view.value = 'shelf'; meOpen.value = false; }
+
+function onKey(e) {
+  if (e.key === 'Escape') {
+    if (searchOpen.value) { closeSearch(); return; }
+    if (meOpen.value) { meOpen.value = false; }
+    return;
+  }
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+  if (searchOpen.value || meOpen.value) return;
+  if (e.key === '/') { e.preventDefault(); openSearch(); return; }
+  if (view.value !== 'discover' || !books.value.length) return;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+}
+
+onMounted(() => window.addEventListener('keydown', onKey));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 </script>
 
 <template>
-  <section class="home-pane">
-    <div class="home-card">
-      <div class="home-mark">阅</div>
-      <h1 class="home-title">开始阅读</h1>
-      <p class="home-sub">导入 PDF / Markdown / TXT，自动生成目录、章节与正文排版</p>
+  <section class="home">
+    <div class="home-fx" aria-hidden="true"></div>
+
+    <header class="home-top">
+      <button class="home-chip" title="回到初始页" @click="emit('home')">
+        <span class="chip-dot" aria-hidden="true"></span>
+        <span class="chip-root">书斋</span>
+        <span class="chip-sep" aria-hidden="true">/</span>
+        <span class="chip-cur">初始页</span>
+      </button>
+      <span class="app-label top-label">READING / ARCHIVE</span>
+      <span class="top-spacer"></span>
+      <button class="icon-btn" aria-label="搜索书籍" title="搜索（/）" @click="openSearch">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="M15.8 15.8 20 20" />
+        </svg>
+      </button>
       <label class="home-import" title="导入 PDF / MD / TXT">
-        <span class="home-import-plus">＋</span>
-        <span>导入文件</span>
-        <input type="file" accept=".pdf,.md,.markdown,.txt" @change="onFile" />
+        <span class="import-ico" aria-hidden="true">＋</span>
+        <span>导入</span>
+        <input
+          ref="fileInput"
+          type="file"
+          accept=".pdf,.md,.markdown,.txt"
+          aria-label="导入文件"
+          @change="onFile"
+        />
       </label>
-      <div class="home-tip">支持文本型 PDF 重排，也支持图片型 PDF 按原页阅读</div>
+    </header>
+
+    <div class="home-scroll">
+      <div class="home-inner">
+        <!-- 空书库 -->
+        <div v-if="!books.length" class="empty">
+          <div class="empty-mark" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <p class="app-label">NO.000 / EMPTY ARCHIVE</p>
+          <h1 class="empty-title">书架还是空的</h1>
+          <p class="empty-desc">
+            导入 PDF、Markdown 或 TXT。文本型 PDF 会自动生成目录与章节，<br />
+            图片型 PDF 按原页阅读并用缩略图做目录。
+          </p>
+          <button class="empty-cta app-cut" @click="pickFile">
+            导入第一本书
+            <span aria-hidden="true">↗</span>
+          </button>
+          <p class="empty-note">支持 .pdf / .md / .markdown / .txt，单文件不超过 80 MB</p>
+        </div>
+
+        <!-- 目录 -->
+        <div v-else class="catalog">
+          <header class="sec-head">
+            <span class="sec-idx">01</span>
+            <span class="app-label">CATALOG</span>
+            <span class="app-dots" aria-hidden="true"></span>
+            <div class="view-switch" role="tablist" aria-label="视图">
+              <button
+                role="tab"
+                :aria-selected="view === 'discover'"
+                :class="{ on: view === 'discover' }"
+                @click="goDiscover"
+              >发现</button>
+              <button
+                role="tab"
+                :aria-selected="view === 'shelf'"
+                :class="{ on: view === 'shelf' }"
+                @click="goShelf"
+              >书架</button>
+            </div>
+          </header>
+
+          <div class="sec-title-row">
+            <h2 class="sec-title">最近更新</h2>
+            <span class="sec-count">{{ pad3(books.length) }} 本</span>
+          </div>
+
+          <template v-if="view === 'discover'">
+            <BookShelf3D
+              :books="books"
+              :index="index"
+              @select="select"
+              @open="openBook"
+            />
+
+            <div v-if="current" class="book-info app-reveal">
+              <div class="info-main">
+                <p class="info-kicker app-label">
+                  {{ currentCategory }} · {{ (current.format || '').toUpperCase() }} · NO.{{ pad3(index + 1) }}
+                </p>
+                <h3 class="info-title">{{ current.title }}</h3>
+                <p class="info-meta">
+                  <span>{{ current.author || '未署名' }}</span>
+                  <i aria-hidden="true"></i>
+                  <span class="status" :class="{ reading: currentProgress > 0 }">{{ currentStatus }}</span>
+                  <i aria-hidden="true"></i>
+                  <span>共 {{ current.chapterCount || 0 }} 章</span>
+                  <i aria-hidden="true"></i>
+                  <span>{{ current.sourceType === 'pdf-image' ? '原页影印' : '文本重排' }}</span>
+                </p>
+                <div class="info-track" aria-hidden="true">
+                  <span :style="{ width: currentProgress + '%' }"></span>
+                </div>
+              </div>
+              <button class="open-btn app-cut" @click="openBook(current)">
+                <span>开始阅读</span>
+                <span class="open-arrow" aria-hidden="true">↗</span>
+              </button>
+            </div>
+
+            <div class="carousel-ctrl">
+              <button class="step-btn" aria-label="上一本" @click="step(-1)">‹</button>
+              <span class="ctrl-count">
+                <strong>{{ pad(index + 1) }}</strong>
+                <em>/</em>
+                <span>{{ pad(books.length) }}</span>
+              </span>
+              <button class="step-btn" aria-label="下一本" @click="step(1)">›</button>
+            </div>
+
+            <div class="end-mark" aria-hidden="true">
+              <span></span><b>已经到底了</b><span></span>
+            </div>
+          </template>
+
+          <BookCoverGrid v-else :books="books" @open="openBook" />
+
+          <footer class="home-stats">
+            <div class="stat"><span class="stat-num">{{ pad3(books.length) }}</span><span class="app-label">本藏书</span></div>
+            <div class="stat"><span class="stat-num">{{ pad(categoryCount) }}</span><span class="app-label">个分类</span></div>
+            <div class="stat"><span class="stat-num">{{ pad(readingCount) }}</span><span class="app-label">本在读</span></div>
+            <div class="stat"><span class="stat-num">{{ pad3(chapterTotal) }}</span><span class="app-label">个章节</span></div>
+            <span class="stats-note">ARCHIVE / LOCAL</span>
+          </footer>
+        </div>
+      </div>
     </div>
+
+    <nav class="dock" aria-label="首页入口">
+      <button :class="{ on: view === 'discover' && !meOpen }" @click="goDiscover">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3.5 10.5 12 3.5l8.5 7v9a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z" />
+        </svg>
+        <span>发现</span>
+      </button>
+      <button :class="{ on: view === 'shelf' && !meOpen }" @click="goShelf">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 4.5h4v15H4zM9.5 4.5h4v15h-4zM15 4.5h5v15h-5z" />
+        </svg>
+        <span>书架</span>
+      </button>
+      <button @click="pickFile">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4l2 2.5h8A1.5 1.5 0 0 1 20.5 9v9A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z" />
+        </svg>
+        <span>本地</span>
+      </button>
+      <button :class="{ on: meOpen }" @click="meOpen = !meOpen">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="8.5" r="3.6" />
+          <path d="M4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6" />
+        </svg>
+        <span>我的</span>
+      </button>
+    </nav>
+
+    <!-- 搜索 -->
+    <Transition name="fade">
+      <div v-if="searchOpen" class="search-layer" @click.self="closeSearch">
+        <section class="search-panel" role="dialog" aria-modal="true" aria-label="搜索书籍">
+          <header class="search-head">
+            <span class="app-label">SEARCH / 检索</span>
+            <button class="esc-btn" @click="closeSearch">ESC</button>
+          </header>
+          <div class="search-row">
+            <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M15.8 15.8 20 20" />
+            </svg>
+            <input
+              ref="searchInput"
+              v-model="query"
+              type="text"
+              placeholder="书名 / 作者 / 分类"
+              aria-label="搜索书名、作者或分类"
+              @keydown.down.prevent="moveResult(1)"
+              @keydown.up.prevent="moveResult(-1)"
+              @keydown.enter.prevent="openResult"
+            />
+            <span class="search-count">{{ pad(results.length) }}</span>
+          </div>
+
+          <div class="search-results">
+            <button
+              v-for="(b, i) in results"
+              :key="b.id"
+              class="result-row"
+              :class="{ on: i === searchIndex }"
+              @mouseenter="searchIndex = i"
+              @click="openBook(b)"
+            >
+              <span class="result-no">{{ pad(i + 1) }}</span>
+              <span class="result-main">
+                <strong>{{ b.title }}</strong>
+                <small>
+                  {{ b.author || '未署名' }} · {{ (b.format || '').toUpperCase() }} · {{ b.chapterCount || 0 }} 章
+                  <template v-if="b.progressChapter"> · 读至 {{ Math.min(100, Math.round(b.progressChapter / (b.chapterCount || 1) * 100)) }}%</template>
+                </small>
+              </span>
+              <span class="result-arrow" aria-hidden="true">↗</span>
+            </button>
+            <p v-if="!results.length" class="result-empty">没有匹配的书籍</p>
+          </div>
+
+          <footer class="search-foot">
+            <span>↑↓ 选择</span>
+            <span>ENTER 打开</span>
+            <span>ESC 关闭</span>
+          </footer>
+        </section>
+      </div>
+    </Transition>
+
+    <!-- 我的 / 概览 -->
+    <Transition name="fade">
+      <div v-if="meOpen" class="me-layer" @click.self="meOpen = false">
+        <section class="me-panel" role="dialog" aria-modal="true" aria-label="书库概览">
+          <header class="me-head">
+            <span class="app-label">02 / PROFILE · 概览</span>
+            <button class="esc-btn" @click="meOpen = false">关闭</button>
+          </header>
+          <h3 class="me-title">书斋 · 本地档案</h3>
+          <div class="me-stats">
+            <div><strong>{{ pad3(books.length) }}</strong><span>藏书</span></div>
+            <div><strong>{{ pad(categoryCount) }}</strong><span>分类</span></div>
+            <div><strong>{{ pad(readingCount) }}</strong><span>在读</span></div>
+            <div><strong>{{ pad3(chapterTotal) }}</strong><span>章节</span></div>
+          </div>
+          <div class="me-block">
+            <p class="app-label">READING THEME / 阅读主题</p>
+            <div class="theme-row">
+              <button
+                v-for="t in [['eyeCare','护眼','#e9f0e4'],['yabei','雅黑','#202124'],['dark','夜间','#16181c'],['sepia','羊皮纸','#e8dcc3']]"
+                :key="t[0]"
+                class="theme-cell"
+                :class="{ on: store.settings.theme === t[0] }"
+                @click="store.updateSetting('theme', t[0])"
+              >
+                <span class="theme-dot" :style="{ background: t[2] }"></span>
+                <span>{{ t[1] }}</span>
+              </button>
+            </div>
+            <p class="me-note">主题只影响阅读区；界面会跟随明暗自动切换。</p>
+          </div>
+          <div class="me-actions">
+            <button class="me-btn" @click="pickFile">导入本地文件</button>
+            <button class="me-btn ghost" @click="openSearch">搜索书库</button>
+          </div>
+        </section>
+      </div>
+    </Transition>
   </section>
 </template>
 
 <style scoped>
-.home-pane {
-  flex: 1; min-width: 0; height: 100%;
-  display: flex; align-items: center; justify-content: center;
-  background: var(--bg-paper); overflow: auto;
+.home {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--app-bg);
+  color: var(--app-ink);
+  font-family: var(--app-sans);
+  isolation: isolate;
 }
-.home-card {
-  width: min(460px, 86%); padding: 44px 36px;
-  border: 1px solid var(--border); border-radius: 14px;
-  background: var(--bg-panel); text-align: center;
-  box-shadow: 0 8px 30px var(--bg-paper-shadow);
+.home-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--app-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--app-grid) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(120% 70% at 50% 0%, #000 20%, transparent 78%);
 }
-.home-mark {
-  width: 54px; height: 54px; margin: 0 auto 18px;
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 14px; background: var(--accent-soft); color: var(--accent);
-  font-size: 24px; font-weight: 600;
+
+/* ------------------------------------------------------------- 顶栏 */
+.home-top {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 auto;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 28px;
+  border-bottom: 1px solid var(--app-line);
+  background: color-mix(in srgb, var(--app-bg) 86%, transparent);
+  backdrop-filter: blur(10px);
 }
-.home-title { margin: 0 0 8px; font-size: 22px; color: var(--text-main); font-weight: 600; }
-.home-sub { margin: 0 0 26px; font-size: 13px; line-height: 1.7; color: var(--text-muted); }
+.home-top::after {
+  content: "";
+  position: absolute;
+  left: 28px;
+  bottom: -1px;
+  width: 46px;
+  height: 2px;
+  background: var(--app-accent);
+}
+.home-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px 5px 7px;
+  border: 1px solid var(--app-line);
+  border-radius: 2px;
+  background: var(--app-panel);
+  color: var(--app-ink);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s var(--app-ease);
+}
+.home-chip:hover { border-color: var(--app-line-strong); }
+.chip-dot { width: 6px; height: 6px; background: var(--app-accent); }
+.chip-root { font-weight: 600; letter-spacing: 0.04em; }
+.chip-sep { color: var(--app-dim); }
+.chip-cur { color: var(--app-muted); }
+.top-label { margin-left: 2px; }
+.top-spacer { flex: 1; }
+
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--app-line);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--app-muted);
+  cursor: pointer;
+  transition: color 0.18s, border-color 0.18s, background 0.18s;
+}
+.icon-btn:hover { color: var(--app-ink); border-color: var(--app-line-strong); background: var(--app-panel); }
+.icon-btn svg {
+  width: 16px; height: 16px; fill: none; stroke: currentColor;
+  stroke-width: 1.6; stroke-linecap: round;
+}
+
 .home-import {
-  position: relative; display: inline-flex; align-items: center; gap: 8px;
-  padding: 12px 30px; border-radius: 999px; border: 1px solid var(--accent);
-  background: var(--accent); color: var(--bg-paper);
-  font-size: 15px; font-weight: 500; cursor: pointer;
-  transition: filter 0.15s;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border: 1px solid var(--app-ink);
+  background: var(--app-ink);
+  color: var(--app-panel);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+  transition: opacity 0.18s;
 }
-.home-import:hover { filter: brightness(1.08); }
-.home-import-plus { font-size: 19px; line-height: 1; }
-.home-import input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
-.home-tip { margin-top: 20px; font-size: 12px; color: var(--text-summary); }
+.home-import:hover { opacity: 0.86; }
+.home-import input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.import-ico { font-size: 14px; line-height: 1; }
+
+/* ------------------------------------------------------------- 滚动区 */
+.home-scroll {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.home-inner {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 30px 44px 28px;
+}
+
+/* ------------------------------------------------------------- 区块头 */
+.sec-head { display: flex; align-items: center; gap: 12px; }
+.sec-idx {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--app-accent);
+  color: var(--app-accent-ink);
+  font-family: var(--app-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.sec-head .app-label { color: var(--app-muted); font-size: 9.5px; }
+.view-switch { display: flex; gap: 2px; }
+.view-switch button {
+  border: 0;
+  background: transparent;
+  padding: 4px 8px;
+  font-family: var(--app-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--app-dim);
+  cursor: pointer;
+  border-bottom: 1px solid transparent;
+}
+.view-switch button.on { color: var(--app-ink); border-bottom-color: var(--app-accent-strong); }
+
+.sec-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin: 10px 0 4px;
+}
+.sec-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--app-ink);
+}
+.sec-count {
+  font-family: var(--app-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--app-dim);
+}
+
+/* ------------------------------------------------------------- 书籍信息 */
+.book-info {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 28px;
+  margin-top: 4px;
+  padding: 18px 20px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel);
+  border-radius: var(--app-radius);
+  position: relative;
+}
+.book-info::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  width: 12px;
+  height: 12px;
+  border-top: 1px solid var(--app-line-strong);
+  border-left: 1px solid var(--app-line-strong);
+}
+.info-main { min-width: 0; flex: 1; }
+.info-kicker { margin: 0 0 4px; color: var(--app-muted); }
+.info-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.info-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-family: var(--app-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--app-muted);
+}
+.info-meta i { width: 2px; height: 2px; background: currentColor; border-radius: 50%; }
+.info-meta .status { color: var(--app-muted); }
+.info-meta .status.reading { color: var(--app-accent-strong); }
+.info-track {
+  height: 2px;
+  margin-top: 12px;
+  max-width: 360px;
+  background: var(--app-line);
+}
+.info-track span { display: block; height: 100%; background: var(--app-accent-strong); transition: width 0.4s var(--app-ease); }
+
+.open-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 16px;
+  border: 1px solid var(--app-ink);
+  background: var(--app-ink);
+  color: var(--app-panel);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: opacity 0.18s;
+}
+.open-btn:hover { opacity: 0.86; }
+.open-arrow { font-size: 14px; transition: transform 0.2s var(--app-ease); }
+.open-btn:hover .open-arrow { transform: translate(2px, -2px); }
+
+/* ------------------------------------------------------------- 轮播控制 */
+.carousel-ctrl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 14px;
+}
+.step-btn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--app-line);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.18s, color 0.18s;
+}
+.step-btn:hover { border-color: var(--app-line-strong); color: var(--app-ink); }
+.ctrl-count {
+  font-family: var(--app-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--app-dim);
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.ctrl-count strong { color: var(--app-ink); font-weight: 600; }
+.ctrl-count em { font-style: normal; opacity: 0.5; }
+
+.end-mark {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 26px auto 0;
+  max-width: 520px;
+}
+.end-mark span {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--app-line-strong));
+}
+.end-mark span:last-child { background: linear-gradient(to left, transparent, var(--app-line-strong)); }
+.end-mark b {
+  font-family: var(--app-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: var(--app-dim);
+}
+
+/* ------------------------------------------------------------- 统计 */
+.home-stats {
+  display: flex;
+  align-items: flex-end;
+  gap: 34px;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--app-line);
+}
+.stat { display: flex; flex-direction: column; gap: 3px; }
+.stat-num {
+  font-family: var(--app-mono);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--app-ink);
+  font-variant-numeric: tabular-nums;
+}
+.stat .app-label { font-size: 8.5px; letter-spacing: 0.14em; }
+.stats-note {
+  margin-left: auto;
+  font-family: var(--app-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.2em;
+  color: var(--app-dim);
+}
+
+/* ------------------------------------------------------------- 空态 */
+.empty {
+  min-height: calc(100vh - 250px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 40px 20px;
+}
+.empty-mark {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  height: 96px;
+  margin-bottom: 26px;
+}
+.empty-mark span {
+  display: block;
+  width: 11px;
+  border: 1px solid var(--app-line-strong);
+  background: var(--app-cover-paper);
+}
+.empty-mark span:nth-child(1) { height: 62px; }
+.empty-mark span:nth-child(2) { height: 82px; background: var(--app-cover-ink); }
+.empty-mark span:nth-child(3) { height: 72px; }
+.empty-mark span:nth-child(4) { height: 90px; background: var(--app-cover-stone); }
+.empty-mark span:nth-child(5) { height: 56px; }
+.empty-title {
+  margin: 10px 0 12px;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--app-ink);
+}
+.empty-desc {
+  margin: 0 0 26px;
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--app-muted);
+}
+.empty-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 22px;
+  border: 1px solid var(--app-ink);
+  background: var(--app-ink);
+  color: var(--app-panel);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.empty-cta:hover { opacity: 0.86; }
+.empty-note {
+  margin: 18px 0 0;
+  font-family: var(--app-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--app-dim);
+}
+
+/* ------------------------------------------------------------- 底部入口 */
+.dock {
+  position: relative;
+  z-index: 4;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  width: min(520px, calc(100% - 40px));
+  margin: 0 auto 14px;
+  border: 1px solid var(--app-line);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--app-panel) 92%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--app-shadow);
+  overflow: hidden;
+}
+.dock button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 9px 0 8px;
+  border: 0;
+  border-right: 1px solid var(--app-line);
+  background: transparent;
+  color: var(--app-dim);
+  cursor: pointer;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  position: relative;
+  transition: color 0.18s, background 0.18s;
+}
+.dock button:last-child { border-right: 0; }
+.dock button svg {
+  width: 17px; height: 17px; fill: none; stroke: currentColor;
+  stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round;
+}
+.dock button:hover { color: var(--app-ink); background: var(--app-panel-soft); }
+.dock button.on { color: var(--app-ink); }
+.dock button.on::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 2px;
+  background: var(--app-accent);
+}
+
+/* ------------------------------------------------------------- 搜索 */
+.search-layer,
+.me-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 9vh 20px 40px;
+  background: var(--app-backdrop);
+  backdrop-filter: blur(6px);
+}
+.search-panel {
+  width: min(640px, 100%);
+  background: var(--app-panel);
+  border: 1px solid var(--app-line-strong);
+  border-radius: 2px;
+  box-shadow: var(--app-shadow);
+  animation: panel-in 0.28s var(--app-ease-out);
+}
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.search-head,
+.me-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--app-line);
+}
+.esc-btn {
+  border: 1px solid var(--app-line);
+  background: transparent;
+  color: var(--app-dim);
+  font-family: var(--app-mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+.esc-btn:hover { color: var(--app-ink); border-color: var(--app-line-strong); }
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--app-line);
+}
+.search-ico {
+  width: 18px; height: 18px; flex: 0 0 auto;
+  fill: none; stroke: var(--app-dim);
+  stroke-width: 1.6; stroke-linecap: round;
+}
+.search-row input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--app-ink);
+  font-family: var(--app-sans);
+  font-size: 18px;
+  letter-spacing: 0.02em;
+}
+.search-row input::placeholder { color: var(--app-dim); }
+.search-count {
+  font-family: var(--app-mono);
+  font-size: 10px;
+  color: var(--app-dim);
+  letter-spacing: 0.1em;
+}
+.search-results {
+  max-height: 48vh;
+  overflow-y: auto;
+  padding: 6px 0;
+}
+.result-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 18px;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.result-row:hover,
+.result-row.on { background: var(--app-panel-soft); border-left-color: var(--app-accent); }
+.result-no {
+  font-family: var(--app-mono);
+  font-size: 9px;
+  color: var(--app-dim);
+  letter-spacing: 0.1em;
+  width: 22px;
+}
+.result-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.result-main strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--app-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.result-main small {
+  font-family: var(--app-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: var(--app-muted);
+}
+.result-arrow { color: var(--app-dim); font-size: 13px; }
+.result-row:hover .result-arrow { color: var(--app-accent-strong); }
+.result-empty {
+  margin: 0;
+  padding: 34px 18px;
+  text-align: center;
+  font-family: var(--app-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--app-dim);
+}
+.search-foot {
+  display: flex;
+  gap: 18px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--app-line);
+  font-family: var(--app-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.12em;
+  color: var(--app-dim);
+}
+
+/* ------------------------------------------------------------- 我的 */
+.me-layer { align-items: center; padding-top: 40px; }
+.me-panel {
+  width: min(430px, 100%);
+  background: var(--app-panel);
+  border: 1px solid var(--app-line-strong);
+  border-radius: 2px;
+  box-shadow: var(--app-shadow);
+  padding-bottom: 18px;
+  animation: panel-in 0.28s var(--app-ease-out);
+}
+.me-title {
+  margin: 16px 18px 12px;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.me-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0 18px;
+  border: 1px solid var(--app-line);
+}
+.me-stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-right: 1px solid var(--app-line);
+}
+.me-stats div:last-child { border-right: 0; }
+.me-stats strong {
+  font-family: var(--app-mono);
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--app-ink);
+}
+.me-stats span {
+  font-family: var(--app-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+  color: var(--app-dim);
+}
+.me-block { margin: 18px 18px 0; }
+.me-block .app-label { margin-bottom: 9px; }
+.theme-row { display: flex; gap: 7px; }
+.theme-cell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 4px;
+  border: 1px solid var(--app-line);
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 10px;
+  cursor: pointer;
+  letter-spacing: 0.06em;
+}
+.theme-cell:hover { border-color: var(--app-line-strong); }
+.theme-cell.on { border-color: var(--app-accent-strong); color: var(--app-ink); }
+.theme-dot { width: 18px; height: 18px; border: 1px solid var(--app-line-strong); border-radius: 50%; }
+.me-note {
+  margin: 9px 0 0;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--app-dim);
+}
+.me-actions { display: flex; gap: 8px; margin: 18px 18px 0; }
+.me-btn {
+  flex: 1;
+  padding: 9px 10px;
+  border: 1px solid var(--app-ink);
+  background: var(--app-ink);
+  color: var(--app-panel);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.me-btn.ghost {
+  background: transparent;
+  color: var(--app-ink);
+  border-color: var(--app-line-strong);
+}
+.me-btn:hover { opacity: 0.86; }
+
+/* ------------------------------------------------------------- 过渡 */
+.fade-enter-active, .fade-leave-active { transition: opacity 0.22s var(--app-ease); }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+
+/* ------------------------------------------------------------- 响应式 */
+@media (max-width: 1180px) {
+  .home-inner { padding: 26px 28px; }
+  .info-title { font-size: 24px; }
+}
+@media (max-width: 900px) {
+  .home-top { padding: 0 16px; gap: 10px; }
+  .top-label { display: none; }
+  .home-inner { padding: 22px 18px; }
+  .sec-title { font-size: 23px; }
+  .book-info { flex-direction: column; align-items: stretch; gap: 16px; }
+  .open-btn { justify-content: center; }
+  .home-stats { gap: 20px; flex-wrap: wrap; }
+  .stats-note { display: none; }
+  .dock { width: calc(100% - 24px); margin-bottom: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-panel, .me-panel { animation: none; }
+}
 </style>

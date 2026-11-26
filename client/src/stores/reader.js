@@ -122,6 +122,12 @@ export const useReaderStore = defineStore('reader', {
       this.restorePage = Math.max(0, book.progressOffset || 0);
     },
 
+    // 从首页书架打开书籍：先退出初始页模式，避免空分类继续停留首页
+    async openFromHome(id) {
+      if (this.homeActive) this._activeCategory = 1;
+      return this.openBook(id);
+    },
+
     // 按需加载单节正文，成功/失败都写缓存，避免反复请求
     async loadSection(index) {
       const book = this.currentBook;
@@ -255,6 +261,8 @@ export const useReaderStore = defineStore('reader', {
       const s = this.settings;
       const root = document.documentElement;
       root.dataset.theme = s.theme;
+      // 应用外壳明暗跟随阅读主题，但使用独立的 --app-* 令牌（阅读主题颜色保持原样）
+      root.dataset.ui = (s.theme === 'yabei' || s.theme === 'dark') ? 'dark' : 'light';
       root.style.setProperty('--reader-font-size', `${s.fontSize}px`);
       root.style.setProperty('--reader-line-height', s.lineHeight);
       root.style.setProperty('--measure', `${s.measure}px`);
