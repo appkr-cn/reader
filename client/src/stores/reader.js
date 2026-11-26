@@ -77,6 +77,32 @@ export const useReaderStore = defineStore('reader', {
       return result;
     },
 
+    async removeBook(id) {
+      await api.books.remove(id);
+      if (this.currentBook?.id === id) {
+        this.currentBook = null;
+        this.currentChapter = 0;
+      }
+      await this.init();
+    },
+
+    async renameBook(id, title) {
+      await api.books.update(id, { title });
+      await this.init();
+      if (this.currentBook?.id === id) await this.openBook(id);
+    },
+
+    async renameCategory(id, name) {
+      await api.categories.rename(id, name);
+      this.categories = await api.categories.list();
+    },
+
+    async removeCategory(id) {
+      await api.categories.remove(id);
+      if (this._activeCategory === id) this._activeCategory = 1;
+      await this.init();
+    },
+
     async addCategory(name) {
       await api.categories.create(name);
       this.categories = await api.categories.list();

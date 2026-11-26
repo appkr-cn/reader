@@ -79,9 +79,27 @@ async function main() {
   check('字号设置生效', await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue('--reader-font-size').trim()) === '22px');
 
-  // 侧栏折叠
+  // 三纸左上角错位
+  const stackOffset = await page.evaluate(() => {
+    const back = document.querySelector('.paper-back');
+    const front = document.querySelector('.paper-front');
+    if (!back || !front) return null;
+    const b = back.getBoundingClientRect();
+    const f = front.getBoundingClientRect();
+    return { dx: Math.round(f.left - b.left), dy: Math.round(f.top - b.top) };
+  });
+  check('三纸层次露出左上角', stackOffset && stackOffset.dx > 0 && stackOffset.dy > 0,
+    JSON.stringify(stackOffset));
+
+  // 侧栏折叠 + 图标 + 浮层
   await page.locator('.collapse-btn').click();
   check('侧栏折叠生效', await page.locator('.side.collapsed').count() === 1);
+  check('折叠态显示 SVG 图标', await page.locator('.cat-item .cat-icon').count() >= 5);
+  check('折叠态无文字分类名', await page.locator('.cat-item .cat-name').count() === 0);
+  await page.locator('.cat-item').first().hover();
+  await page.waitForTimeout(300);
+  const popOpacity = await page.locator('.cat-popover').first().evaluate(el => getComputedStyle(el).opacity);
+  check('hover 浮出分类名', Number(popOpacity) > 0.9, popOpacity);
   await page.locator('.collapse-btn').click();
   check('侧栏展开生效', await page.locator('.side.collapsed').count() === 0);
 
@@ -108,6 +126,25 @@ async function main() {
   const settings = await (await fetch(`${API}/settings`)).json();
   check('主题持久化到后端', settings.theme === 'eyeCare', JSON.stringify(settings));
   check('字号持久化到后端', settings.fontSize === 22, JSON.stringify(settings));
+
+  // 内容管理面板：重命名书籍
+  await page.getByRole('button', { name: '阅读设置' }).click();
+  check('管理面板打开', await page.locator('.setting-pop').count() === 1);
+  const titleInput = page.locator('.pop-row input').first();
+  check('书名预填当前书籍', (await titleInput.inputValue()).includes('e2e-book'), await titleInput.inputValue());
+  await titleInput.fill('重命名测试');
+  await page.locator('.pop-row').first().getByRole('button', { name: '重命名' }).click();
+  await page.waitForFunction(() => document.querySelector('.book-chip.active')?.textContent.includes('重命名测试'),
+    null, { timeout: 5000 });
+  check('书籍重命名生效', (await page.locator('.book-chip.active').textContent()).includes('重命名测试'));
+
+  // 删除书籍（确认框）
+  page.once('dialog', d => d.accept());
+  await page.locator('.pop-row').first().getByRole('button', { name: '删除' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('.book-chip').length === 0, null, { timeout: 5000 });
+  check('书籍删除生效', await page.locator('.book-chip').count() === 0);
+  const afterDelete = await (await fetch(`${API}/books`)).json();
+  check('删除同步后端', afterDelete.length === 0, JSON.stringify(afterDelete.length));
 
   check('全程无控制台错误', errors.length === 0, errors.join(' | '));
 
