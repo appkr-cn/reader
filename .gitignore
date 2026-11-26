@@ -5,5 +5,6 @@ server/data/*.db-*
 server/data/uploads/*
 !server/data/uploads/.gitkeep
 server/src/data/
+tests/fixtures/
 .DS_Store
 *.log
