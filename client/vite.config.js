@@ -1,11 +1,13 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
+const apiTarget = process.env.READER_API_TARGET || 'http://127.0.0.1:3001';
+
 export default defineConfig({
   plugins: [vue()],
   server: {
     proxy: {
-      '/api': 'http://127.0.0.1:3001',
+      '/api': apiTarget,
     },
   },
 });

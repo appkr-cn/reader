@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const BASE = 'http://127.0.0.1:5173';
-const API = 'http://127.0.0.1:3001/api';
+const BASE = process.env.READER_TEST_BASE || 'http://127.0.0.1:5173';
+const API = process.env.READER_TEST_API || 'http://127.0.0.1:3001/api';
 const fixtureDir = path.join(process.cwd(), 'tests', 'fixtures');
 fs.mkdirSync(fixtureDir, { recursive: true });
 

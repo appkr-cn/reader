@@ -5,7 +5,9 @@ const fs = require('fs');
 const dataDir = path.join(__dirname, '..', 'data');
 fs.mkdirSync(dataDir, { recursive: true });
 
-const db = new Database(path.join(dataDir, 'reader.db'));
+// 测试可通过 READER_DB_PATH 指向独立数据库，避免污染真实书库
+const dbPath = process.env.READER_DB_PATH || path.join(dataDir, 'reader.db');
+const db = new Database(dbPath);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
