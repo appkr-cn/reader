@@ -42,10 +42,17 @@ router.get('/:id', (req, res) => {
   res.json({ ...cleanBook(book), chapters });
 });
 
+function normalizeFileName(name) {
+  // busboy 将 multipart 中的 UTF-8 文件名按 latin1 解码，这里回转
+  const hasMojibake = /[À-ÿ]/.test(name);
+  return hasMojibake ? Buffer.from(name, 'latin1').toString('utf8') : name;
+}
+
 router.post('/import', upload.single('file'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: '未上传文件' });
-    const { originalname, buffer } = req.file;
+    const originalname = normalizeFileName(req.file.originalname);
+    const { buffer } = req.file;
     const { chapters, summary } = await parseBook(buffer, originalname);
     const id = crypto.randomUUID();
     const title = String(req.body.title || '').trim() || path.basename(originalname, path.extname(originalname));
@@ -67,7 +74,8 @@ router.post('/import', upload.single('file'), async (req, res) => {
 
     res.status(201).json({ id, title, chapterCount: chapters.length });
   } catch (err) {
-    res.status(500).json({ error: err.message || '导入失败' });
+    const status = err.code === 'no-text-layer' || err.code === 'empty' ? 422 : 500;
+    res.status(status).json({ error: err.message || '导入失败' });
   }
 });
 

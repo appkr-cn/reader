@@ -63,6 +63,7 @@ async function onImport(file) {
     await store.importBook(file, { categoryId: store.activeCategoryId === 1 ? null : store.activeCategoryId });
   } catch (e) {
     alert('导入失败：' + e.message);
+    await store.init();
   }
 }
 
