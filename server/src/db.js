@@ -1,0 +1,57 @@
+const Database = require('better-sqlite3');
+const path = require('path');
+const fs = require('fs');
+
+const dataDir = path.join(__dirname, '..', 'data');
+fs.mkdirSync(dataDir, { recursive: true });
+
+const db = new Database(path.join(dataDir, 'reader.db'));
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE IF NOT EXISTS books (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    author TEXT DEFAULT '',
+    category_id INTEGER,
+    format TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    summary TEXT DEFAULT '',
+    progress_chapter INTEGER NOT NULL DEFAULT 0,
+    progress_offset INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS chapters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id TEXT NOT NULL,
+    chapter_index INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    text TEXT NOT NULL,
+    FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_chapters_book ON chapters(book_id, chapter_index);
+
+  CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+`);
+
+const defaultCategories = ['全部书籍', '文学小说', '技术阅读', '哲学历史', '待读清单'];
+const insertCat = db.prepare('INSERT INTO categories (name, sort_order) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = ?)');
+defaultCategories.forEach((name, i) => insertCat.run(name, i, name));
+
+const defaultSettings = { theme: 'eyeCare', fontSize: 18, lineHeight: 1.9, sidebarCollapsed: false };
+const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
+Object.entries(defaultSettings).forEach(([k, v]) => insertSetting.run(k, JSON.stringify(v)));
+
+module.exports = db;

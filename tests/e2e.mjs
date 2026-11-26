@@ -1,0 +1,119 @@
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const BASE = 'http://127.0.0.1:5173';
+const API = 'http://127.0.0.1:3001/api';
+const tmp = path.join(process.cwd(), 'tests', 'fixtures');
+fs.mkdirSync(tmp, { recursive: true });
+
+const txtPath = path.join(tmp, 'e2e-book.txt');
+fs.writeFileSync(txtPath, '第一章 开始\n这是端到端测试的第一章正文，内容需要被正确解析并显示在阅读器中。\n\n第二章 过程\n这是第二章的正文，用于验证翻页功能是否正常。\n\n第三章 结束\n这是第三章的正文，用于验证进度保存。\n');
+
+let pass = 0, fail = 0;
+function check(name, ok, detail = '') {
+  if (ok) { pass++; console.log(`PASS  ${name}`); }
+  else { fail++; console.log(`FAIL  ${name} ${detail}`); }
+}
+
+async function main() {
+  const browser = await chromium.launch({ executablePath: EDGE, headless: true });
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  check('页面加载无运行时错误', errors.length === 0, errors.join(' | '));
+  check('侧栏分类渲染', await page.locator('.cat-item').count() >= 5);
+
+  // 导入 TXT
+  await page.locator('.import-chip input[type=file]').setInputFiles(txtPath);
+  await page.waitForFunction(() => document.querySelectorAll('.book-chip').length >= 1, null, { timeout: 10000 });
+  check('导入后书籍出现在书名横排', await page.locator('.book-chip').count() >= 1);
+
+  const activeChip = page.locator('.book-chip.active');
+  check('导入后自动选中书籍', await activeChip.count() === 1);
+
+  await page.waitForFunction(() => {
+    const t = document.querySelector('.chapter-title');
+    return t && t.textContent.includes('第一章');
+  }, null, { timeout: 10000 });
+  check('正文渲染第一章', (await page.locator('.chapter-title').textContent()).includes('第一章'));
+  check('正文段落渲染', await page.locator('.content p').count() >= 1);
+
+  // 摘要背景
+  const summary = await page.locator('.summary-body').textContent();
+  check('灰度摘要自动生成', summary.includes('第一章') && summary.length > 10, summary.slice(0, 60));
+
+  // 翻页
+  await page.getByRole('button', { name: '下一章 →' }).click();
+  await page.waitForFunction(() => {
+    const t = document.querySelector('.chapter-title');
+    return t && t.textContent.includes('第二章');
+  }, null, { timeout: 5000 });
+  check('下一章按钮生效', (await page.locator('.chapter-title').textContent()).includes('第二章'));
+
+  await page.getByRole('button', { name: '← 上一章' }).click();
+  await page.waitForFunction(() => {
+    const t = document.querySelector('.chapter-title');
+    return t && t.textContent.includes('第一章');
+  }, null, { timeout: 5000 });
+  check('上一章按钮生效', (await page.locator('.chapter-title').textContent()).includes('第一章'));
+
+  // 主题切换
+  await page.locator('.swatch.dark').click();
+  check('主题切换为夜间', await page.evaluate(() => document.documentElement.dataset.theme) === 'dark');
+  await page.locator('.swatch.eyeCare').click();
+  check('主题切回护眼', await page.evaluate(() => document.documentElement.dataset.theme) === 'eyeCare');
+
+  // 字号行距
+  await page.locator('input[type=range]').first().evaluate((el) => {
+    el.value = '22';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.waitForFunction(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--reader-font-size').trim() === '22px',
+    null, { timeout: 3000 });
+  check('字号设置生效', await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--reader-font-size').trim()) === '22px');
+
+  // 侧栏折叠
+  await page.locator('.collapse-btn').click();
+  check('侧栏折叠生效', await page.locator('.side.collapsed').count() === 1);
+  await page.locator('.collapse-btn').click();
+  check('侧栏展开生效', await page.locator('.side.collapsed').count() === 0);
+
+  // 分类切换
+  await page.locator('.cat-item').nth(1).click();
+  await page.waitForTimeout(300);
+  check('分类切换后书单过滤', await page.locator('.book-chip').count() === 0);
+  await page.locator('.cat-item').first().click();
+  await page.waitForTimeout(300);
+  check('切回全部书籍恢复列表', await page.locator('.book-chip').count() >= 1);
+
+  // 进度保存（后端验证）
+  await page.getByRole('button', { name: '下一章 →' }).click();
+  await page.waitForTimeout(500);
+  const books = await (await fetch(`${API}/books`)).json();
+  check('进度写入后端', books[0]?.progressChapter === 1, JSON.stringify(books[0]?.progressChapter));
+
+  // 重新加载后进度恢复
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(800);
+  check('刷新后进度恢复', (await page.locator('.chapter-title').textContent()).includes('第二章'));
+
+  // 设置持久化
+  const settings = await (await fetch(`${API}/settings`)).json();
+  check('主题持久化到后端', settings.theme === 'eyeCare', JSON.stringify(settings));
+  check('字号持久化到后端', settings.fontSize === 22, JSON.stringify(settings));
+
+  check('全程无控制台错误', errors.length === 0, errors.join(' | '));
+
+  await browser.close();
+  console.log(`\n结果: ${pass} 通过, ${fail} 失败`);
+  process.exit(fail ? 1 : 0);
+}
+
+main().catch(e => { console.error(e); process.exit(1); });

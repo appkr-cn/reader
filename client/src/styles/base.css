@@ -1,0 +1,23 @@
+.article-text {
+  font-size: var(--reader-font-size, 18px);
+  line-height: var(--reader-line-height, 1.9);
+  text-align: justify;
+  text-justify: inter-ideograph;
+  letter-spacing: 0.02em;
+}
+
+.article-text p {
+  margin: 0 0 1em;
+  text-indent: 2em;
+}
+
+.article-text p:first-child { text-indent: 0; }
+
+.reader-width {
+  max-width: 42em;
+  margin: 0 auto;
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+::-webkit-scrollbar-track { background: transparent; }

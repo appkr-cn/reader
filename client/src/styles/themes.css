@@ -1,0 +1,70 @@
+:root,
+[data-theme="eyeCare"] {
+  --bg-page: #e9f0e4;
+  --bg-panel: #f3f7f0;
+  --bg-paper: #fbfdf8;
+  --bg-paper-edge: #eef3e8;
+  --bg-paper-shadow: #dbe5d3;
+  --text-main: #25312a;
+  --text-muted: #7c8a80;
+  --text-summary: #aab5ac;
+  --border: #d9e3d4;
+  --accent: #4f7a5a;
+  --accent-soft: #dcebdd;
+}
+
+[data-theme="yabei"] {
+  --bg-page: #202124;
+  --bg-panel: #292b2f;
+  --bg-paper: #323439;
+  --bg-paper-edge: #2b2d31;
+  --bg-paper-shadow: #1c1d20;
+  --text-main: #e8eaed;
+  --text-muted: #a8abb2;
+  --text-summary: #6f737a;
+  --border: #3c3f44;
+  --accent: #8ab4f8;
+  --accent-soft: #31435c;
+}
+
+[data-theme="sepia"] {
+  --bg-page: #e8dcc3;
+  --bg-panel: #f0e6d2;
+  --bg-paper: #f8efdb;
+  --bg-paper-edge: #eee0c4;
+  --bg-paper-shadow: #d8c8a8;
+  --text-main: #4a3b28;
+  --text-muted: #8c795c;
+  --text-summary: #b3a288;
+  --border: #d8c8a8;
+  --accent: #9a6b3f;
+  --accent-soft: #e8d5b5;
+}
+
+[data-theme="dark"] {
+  --bg-page: #16181c;
+  --bg-panel: #1f2228;
+  --bg-paper: #262a31;
+  --bg-paper-edge: #20242a;
+  --bg-paper-shadow: #101216;
+  --text-main: #d8dce2;
+  --text-muted: #8b929d;
+  --text-summary: #5d646e;
+  --border: #333840;
+  --accent: #7aa2c8;
+  --accent-soft: #293b4a;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg-page);
+  color: var(--text-main);
+  font-family: "PingFang SC", "Microsoft YaHei", "Source Han Serif SC", Georgia, serif;
+  transition: background 0.25s, color 0.25s;
+}
