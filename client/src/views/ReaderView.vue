@@ -68,9 +68,6 @@ async function onImport(file) {
   }
 }
 
-function toggleToc() {
-  store.updateSetting('tocCollapsed', !store.settings.tocCollapsed);
-}
 </script>
 
 <template>
@@ -92,11 +89,9 @@ function toggleToc() {
         <SummaryPane :summary="book?.summary || ''" :title="book?.title" />
 
         <TocPane
-          :chapters="store.chapters"
+          :toc="book?.toc || []"
           :active-index="store.currentChapter"
-          :collapsed="!!store.settings.tocCollapsed"
           @select="store.gotoChapter"
-          @toggle="toggleToc"
         />
 
         <PaperStack>

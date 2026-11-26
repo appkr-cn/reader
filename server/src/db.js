@@ -26,6 +26,7 @@ db.exec(`
     format TEXT NOT NULL,
     file_name TEXT NOT NULL,
     summary TEXT DEFAULT '',
+    toc TEXT NOT NULL DEFAULT '[]',
     progress_chapter INTEGER NOT NULL DEFAULT 0,
     progress_offset INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
@@ -54,6 +55,9 @@ db.exec(`
 const chapterCols = db.prepare('PRAGMA table_info(chapters)').all().map(c => c.name);
 if (!chapterCols.includes('body')) db.exec("ALTER TABLE chapters ADD COLUMN body TEXT NOT NULL DEFAULT ''");
 if (!chapterCols.includes('notes')) db.exec("ALTER TABLE chapters ADD COLUMN notes TEXT NOT NULL DEFAULT '[]'");
+// 迁移：旧库 books 表补 toc 列（幂等）
+const bookCols = db.prepare('PRAGMA table_info(books)').all().map(c => c.name);
+if (!bookCols.includes('toc')) db.exec("ALTER TABLE books ADD COLUMN toc TEXT NOT NULL DEFAULT '[]'");
 
 const defaultCategories = ['全部书籍', '文学小说', '技术阅读', '哲学历史', '待读清单'];
 const insertCat = db.prepare('INSERT INTO categories (name, sort_order) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = ?)');

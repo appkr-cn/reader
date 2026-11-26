@@ -20,6 +20,7 @@ function cleanBook(row) {
     format: row.format,
     fileName: row.file_name,
     summary: row.summary,
+    toc: (() => { try { return JSON.parse(row.toc || '[]'); } catch { return []; } })(),
     progressChapter: row.progress_chapter,
     progressOffset: row.progress_offset,
     createdAt: row.created_at,
@@ -59,7 +60,7 @@ router.post('/import', upload.single('file'), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: '未上传文件' });
     const originalname = normalizeFileName(req.file.originalname);
     const { buffer } = req.file;
-    const { chapters, summary } = await parseBook(buffer, originalname);
+    const { chapters, summary, toc } = await parseBook(buffer, originalname);
     const id = crypto.randomUUID();
     const title = String(req.body.title || '').trim() || path.basename(originalname, path.extname(originalname));
     const categoryId = req.body.categoryId ? Number(req.body.categoryId) : null;
@@ -70,9 +71,9 @@ router.post('/import', upload.single('file'), async (req, res) => {
     fs.writeFileSync(path.join(uploadsDir, storedName), buffer);
 
     const save = db.transaction(() => {
-      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, summary, created_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(id, title, req.body.author || '', categoryId, format, originalname, summary, new Date().toISOString());
+      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, summary, toc, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, title, req.body.author || '', categoryId, format, originalname, summary, JSON.stringify(toc || []), new Date().toISOString());
       const ins = db.prepare('INSERT INTO chapters (book_id, chapter_index, title, text, body, notes) VALUES (?, ?, ?, ?, ?, ?)');
       chapters.forEach((c, i) => ins.run(id, i, c.title, c.text || '', (c.body || []).join('\n\n'), JSON.stringify(c.notes || [])));
     });

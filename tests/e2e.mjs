@@ -47,12 +47,23 @@ async function main() {
   check('正文段落渲染', await page.locator('.body-para, .body-subhead').count() >= 1);
   check('三段式：无释文书隐藏释文区', await page.locator('.note').count() === 0);
 
-  // 目录面板
-  check('目录渲染章节项', await page.locator('.toc-item').count() === 3);
-  check('目录当前章高亮', (await page.locator('.toc-item.active .toc-name').textContent()).includes('第一章'));
+  // 悬浮目录（默认隐藏，hover 浮出，目录项来自文件章节标题而非页码）
+  check('目录 rail 常驻', await page.locator('.toc-wrap .toc-rail').count() === 1);
+  check('目录默认隐藏', await page.locator('.toc-fly.show').count() === 0);
+  check('目录渲染条目', await page.locator('.toc-item').count() === 3);
+  const tocLabels = await page.locator('.toc-item .toc-name').allTextContents();
+  check('目录文字非页码', tocLabels.every(t => !/^\d+\s*\/\s*\d+$/.test(t.trim())) && tocLabels[0].includes('第一章'), tocLabels.join(' | '));
+  await page.locator('.toc-rail').hover();
+  await page.waitForTimeout(250);
+  check('hover 浮出目录', await page.locator('.toc-fly.show').count() === 1);
   await page.locator('.toc-item').nth(2).click();
   await page.waitForFunction(() => document.querySelector('.chapter-title')?.textContent.includes('第三章'), null, { timeout: 5000 });
   check('目录点击跳转章节', (await page.locator('.chapter-title').textContent()).includes('第三章'));
+  check('点击后浮层收起', await page.locator('.toc-fly.show').count() === 0);
+  await page.mouse.move(700, 500);
+  await page.waitForTimeout(250);
+  await page.locator('.toc-rail').hover();
+  await page.waitForFunction(() => document.querySelector('.toc-fly.show'), null, { timeout: 5000 });
   await page.locator('.toc-item').first().click();
   await page.waitForFunction(() => document.querySelector('.chapter-title')?.textContent.includes('第一章'), null, { timeout: 5000 });
 
@@ -75,16 +86,15 @@ async function main() {
   check('翻页偏移已应用', tx !== 'none' && tx !== 'matrix(1, 0, 0, 1, 0, 0)', tx);
   check('进度条显示全书进度', /%/.test(await page.locator('.progress-value').textContent()));
 
-  // 目录折叠/展开 + 持久化
-  await page.locator('.fold').click();
-  await page.waitForTimeout(200);
-  check('目录折叠为窄栏', await page.locator('.toc.collapsed .toc-rail').count() === 1);
-  await page.reload({ waitUntil: 'networkidle' });
-  await page.waitForTimeout(600);
-  check('目录折叠状态刷新后保持', await page.locator('.toc.collapsed').count() === 1);
-  await page.locator('.toc-rail').click();
-  await page.waitForTimeout(200);
-  check('目录展开恢复列表', await page.locator('.toc.collapsed').count() === 0);
+  // 目录悬浮：移开鼠标后自动收起
+  await page.mouse.move(700, 500);
+  await page.waitForTimeout(250);
+  await page.locator('.toc-rail').hover();
+  await page.waitForFunction(() => document.querySelector('.toc-fly.show'), null, { timeout: 5000 });
+  check('目录再次浮出', await page.locator('.toc-fly.show').count() === 1);
+  await page.mouse.move(700, 500);
+  await page.waitForTimeout(350);
+  check('移开鼠标目录自动收起', await page.locator('.toc-fly.show').count() === 0);
 
   // 正文摘录背景
   const summary = await page.locator('.summary-body').textContent();
