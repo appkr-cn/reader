@@ -35,6 +35,17 @@ async function main() {
   check('页面加载无运行时错误', errors.length === 0, errors.join(' | '));
   check('侧栏分类渲染', await page.locator('.cat-item').count() >= 5);
 
+  // 导入入口固定在书单最左端，横向滚动后仍在原位
+  const importBox = await page.locator('.import-chip').boundingBox();
+  const firstBookBox = await page.locator('.book-chip').first().boundingBox().catch(() => null);
+  check('导入按钮独立于书单最左侧', importBox && (!firstBookBox || importBox.x < firstBookBox.x),
+    JSON.stringify(importBox));
+  await page.locator('.strip').evaluate(el => { el.scrollLeft = 300; });
+  await page.waitForTimeout(150);
+  const importBoxAfter = await page.locator('.import-chip').boundingBox();
+  check('横向滚动后导入按钮仍固定', Math.abs(importBox.x - importBoxAfter.x) < 2,
+    `${importBox.x} -> ${importBoxAfter.x}`);
+
   // 导入 TXT
   await page.locator('.import-chip input[type=file]').setInputFiles(txtPath);
   await page.waitForFunction(() => document.querySelectorAll('.book-chip').length >= 1, null, { timeout: 10000 });
