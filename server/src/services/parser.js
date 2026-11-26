@@ -1,5 +1,5 @@
 const path = require('path');
-const { parsePdf } = require('./parsers/pdf');
+const { parsePdf, classify } = require('./parsers/pdf');
 const { parseMd } = require('./parsers/md');
 const { parseTxt } = require('./parsers/txt');
 const { buildSummary } = require('./summary');
@@ -30,28 +30,47 @@ async function parseBook(buffer, fileName) {
   const ext = path.extname(fileName).toLowerCase();
   if (!SUPPORTED.has(ext)) throw new Error(`不支持的格式: ${ext}`);
 
-  let chapters;
-  if (ext === '.pdf') chapters = await parsePdf(buffer);
-  else if (ext === '.md' || ext === '.markdown') chapters = parseMd(buffer);
-  else chapters = parseTxt(buffer);
+  // PDF 先分类：纯图片/扫描件走原样分页路径，有文字层走三段式重排路径
+  if (ext === '.pdf') {
+    const pdf = await parsePdf(buffer);
+    if (pdf.sourceType === 'pdf-image') {
+      return {
+        chapters: pdf.chapters,
+        summary: pdf.summary,
+        toc: pdf.toc,
+        sourceType: 'pdf-image',
+        pageCount: pdf.pageCount,
+      };
+    }
+    return finishTextParse(pdf.chapters, 'pdf-text', pdf.pageCount);
+  }
 
-  chapters = chapters
+  const raw = ext === '.md' || ext === '.markdown' ? parseMd(buffer) : parseTxt(buffer);
+  return finishTextParse(raw, ext.slice(1), 0);
+}
+
+function finishTextParse(raw, sourceType, pageCount) {
+  let chapters = raw
     .map((c, i) => ({ title: c.title || `第 ${i + 1} 节`, text: (c.text || '').trim() }))
     .filter(c => c.text.length > 0);
 
   const quality = assessQuality(chapters.map(c => c.text).join('\n'));
   if (!quality.ok) {
-    const err = new Error(
-      quality.reason === 'no-text-layer'
-        ? '这份 PDF 没有可提取的文字正文（可能是扫描图片，或字体未嵌入中文），无法生成可读文本与摘要；请换用带文字层的 PDF，或导入 TXT/MD。'
-        : '文件内容为空，无法导入。'
-    );
+    const err = new Error(quality.reason === 'no-text-layer'
+      ? '文件内容无可提取文字，无法生成正文。'
+      : '文件内容为空，无法导入。');
     err.code = quality.reason;
     throw err;
   }
 
   const layout = chapters.map(layoutChapter);
-  return { chapters: layout, summary: buildSummary(chapters), toc: buildToc(chapters) };
+  return {
+    chapters: layout,
+    summary: buildSummary(chapters),
+    toc: buildToc(chapters),
+    sourceType,
+    pageCount,
+  };
 }
 
 module.exports = { parseBook, SUPPORTED };

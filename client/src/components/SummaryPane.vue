@@ -2,12 +2,13 @@
 defineProps({
   summary: { type: String, default: '' },
   title: { type: String, default: '' },
+  sourceType: { type: String, default: '' },
 });
 </script>
 
 <template>
   <div class="summary" :title="title">
-    <div class="summary-head">正文摘录 · 背景层</div>
+    <div class="summary-head">{{ sourceType === 'pdf-image' ? '原页呈现 · 背景层' : '正文摘录 · 背景层' }}</div>
     <div class="summary-body">{{ summary || '导入书籍后自动生成正文摘录' }}</div>
   </div>
 </template>

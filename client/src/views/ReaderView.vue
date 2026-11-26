@@ -7,6 +7,7 @@ import SummaryPane from '../components/SummaryPane.vue';
 import TocPane from '../components/TocPane.vue';
 import PaperStack from '../components/PaperStack.vue';
 import ContentPane from '../components/ContentPane.vue';
+import PdfPagePane from '../components/PdfPagePane.vue';
 import ControlBar from '../components/ControlBar.vue';
 
 const store = useReaderStore();
@@ -86,7 +87,7 @@ async function onImport(file) {
       <BookStrip :books="store.visibleBooks" :active-id="book?.id || ''" @select="store.openBook" @import="onImport" />
 
       <section class="core">
-        <SummaryPane :summary="book?.summary || ''" :title="book?.title" />
+        <SummaryPane :summary="book?.summary || ''" :title="book?.title" :source-type="book?.sourceType || ''" />
 
         <TocPane
           :toc="book?.toc || []"
@@ -95,7 +96,16 @@ async function onImport(file) {
         />
 
         <PaperStack>
+          <PdfPagePane
+            v-if="book?.sourceType === 'pdf-image'"
+            :book-id="book.id"
+            :page="store.currentChapter"
+            :page-count="book.pageCount"
+            @page-change="store.gotoChapter"
+            @pages-change="store.setPageTotal"
+          />
           <ContentPane
+            v-else
             ref="contentRef"
             :chapter="store.chapter"
             :book-title="book?.title || ''"

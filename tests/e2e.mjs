@@ -3,8 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const BASE = process.env.READER_TEST_BASE || 'http://127.0.0.1:5173';
-const API = process.env.READER_TEST_API || 'http://127.0.0.1:3001/api';
+// 本脚本会导入并删除书籍，强制要求显式指定隔离测试环境，禁止默认指向生产
+if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
+  throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
+}
+const BASE = process.env.READER_TEST_BASE;
+const API = process.env.READER_TEST_API;
 const tmp = path.join(process.cwd(), 'tests', 'fixtures');
 fs.mkdirSync(tmp, { recursive: true });
 

@@ -25,6 +25,8 @@ db.exec(`
     category_id INTEGER,
     format TEXT NOT NULL,
     file_name TEXT NOT NULL,
+    source_type TEXT NOT NULL DEFAULT 'text',
+    page_count INTEGER NOT NULL DEFAULT 0,
     summary TEXT DEFAULT '',
     toc TEXT NOT NULL DEFAULT '[]',
     progress_chapter INTEGER NOT NULL DEFAULT 0,
@@ -58,6 +60,8 @@ if (!chapterCols.includes('notes')) db.exec("ALTER TABLE chapters ADD COLUMN not
 // 迁移：旧库 books 表补 toc 列（幂等）
 const bookCols = db.prepare('PRAGMA table_info(books)').all().map(c => c.name);
 if (!bookCols.includes('toc')) db.exec("ALTER TABLE books ADD COLUMN toc TEXT NOT NULL DEFAULT '[]'");
+if (!bookCols.includes('source_type')) db.exec("ALTER TABLE books ADD COLUMN source_type TEXT NOT NULL DEFAULT 'text'");
+if (!bookCols.includes('page_count')) db.exec("ALTER TABLE books ADD COLUMN page_count INTEGER NOT NULL DEFAULT 0");
 
 const defaultCategories = ['全部书籍', '文学小说', '技术阅读', '哲学历史', '待读清单'];
 const insertCat = db.prepare('INSERT INTO categories (name, sort_order) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = ?)');

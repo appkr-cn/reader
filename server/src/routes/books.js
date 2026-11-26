@@ -19,6 +19,8 @@ function cleanBook(row) {
     categoryId: row.category_id,
     format: row.format,
     fileName: row.file_name,
+    sourceType: row.source_type || 'text',
+    pageCount: row.page_count || 0,
     summary: row.summary,
     toc: (() => { try { return JSON.parse(row.toc || '[]'); } catch { return []; } })(),
     progressChapter: row.progress_chapter,
@@ -60,7 +62,7 @@ router.post('/import', upload.single('file'), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: '未上传文件' });
     const originalname = normalizeFileName(req.file.originalname);
     const { buffer } = req.file;
-    const { chapters, summary, toc } = await parseBook(buffer, originalname);
+    const { chapters, summary, toc, sourceType = 'text', pageCount = 0 } = await parseBook(buffer, originalname);
     const id = crypto.randomUUID();
     const title = String(req.body.title || '').trim() || path.basename(originalname, path.extname(originalname));
     const categoryId = req.body.categoryId ? Number(req.body.categoryId) : null;
@@ -71,9 +73,9 @@ router.post('/import', upload.single('file'), async (req, res) => {
     fs.writeFileSync(path.join(uploadsDir, storedName), buffer);
 
     const save = db.transaction(() => {
-      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, summary, toc, created_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(id, title, req.body.author || '', categoryId, format, originalname, summary, JSON.stringify(toc || []), new Date().toISOString());
+      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, source_type, page_count, summary, toc, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, title, req.body.author || '', categoryId, format, originalname, sourceType, pageCount, summary, JSON.stringify(toc || []), new Date().toISOString());
       const ins = db.prepare('INSERT INTO chapters (book_id, chapter_index, title, text, body, notes) VALUES (?, ?, ?, ?, ?, ?)');
       chapters.forEach((c, i) => ins.run(id, i, c.title, c.text || '', (c.body || []).join('\n\n'), JSON.stringify(c.notes || [])));
     });
@@ -84,6 +86,17 @@ router.post('/import', upload.single('file'), async (req, res) => {
     const status = err.code === 'no-text-layer' || err.code === 'empty' ? 422 : 500;
     res.status(status).json({ error: err.message || '导入失败' });
   }
+});
+
+// 原文件流：图片型 PDF 前端按源页渲染需要读取原始文件
+router.get('/:id/file', (req, res) => {
+  const book = db.prepare('SELECT format, file_name FROM books WHERE id = ?').get(req.params.id);
+  if (!book) return res.status(404).json({ error: '书籍不存在' });
+  const file = path.join(uploadsDir, `${req.params.id}.${book.format}`);
+  if (!fs.existsSync(file)) return res.status(404).json({ error: '原文件不存在' });
+  res.setHeader('Content-Type', book.format === 'pdf' ? 'application/pdf' : 'application/octet-stream');
+  res.setHeader('Content-Disposition', `inline; filename="book.${book.format}"`);
+  fs.createReadStream(file).pipe(res);
 });
 
 router.put('/:id/progress', (req, res) => {

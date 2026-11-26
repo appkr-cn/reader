@@ -3,8 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const BASE = process.env.READER_TEST_BASE || 'http://127.0.0.1:5173';
-const API = process.env.READER_TEST_API || 'http://127.0.0.1:3001/api';
+// 本脚本会清空书库，强制要求显式指定隔离测试环境，禁止默认指向生产
+if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
+  throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
+}
+const BASE = process.env.READER_TEST_BASE;
+const API = process.env.READER_TEST_API;
 const fixtureDir = path.join(process.cwd(), 'tests', 'fixtures');
 fs.mkdirSync(fixtureDir, { recursive: true });
 
@@ -27,29 +31,30 @@ async function main() {
   const page = await browser.newPage();
   await page.goto(BASE, { waitUntil: 'networkidle' });
 
-  // 1) 扫描版 PDF 应被拒绝，且前端显示具体原因
-  let dialogMsg = '';
-  page.once('dialog', async d => { dialogMsg = d.message(); await d.accept(); });
+  // 1) 扫描版 PDF 归入图片型，原样分页导入（不再拒绝）
   await page.locator('.import-chip input[type=file]').setInputFiles(scanPdf);
-  await page.waitForFunction(() => window.__dlgHandled !== false, null, { timeout: 1000 }).catch(() => {});
-  await page.waitForTimeout(1500);
-  check('扫描版 PDF 被拒绝并给出原因',
-    dialogMsg.includes('没有可提取') || dialogMsg.includes('扫描'), dialogMsg);
-
-  const afterReject = await (await fetch(`${API}/books`)).json();
-  check('拒绝后未污染书库', afterReject.length === 0, JSON.stringify(afterReject.length));
+  await page.waitForFunction(() => document.querySelector('.book-chip')?.textContent.includes('中国历代诗词'),
+    null, { timeout: 15000 });
+  const scanBooks = await (await fetch(`${API}/books`)).json();
+  check('扫描版 PDF 原样导入', scanBooks.length === 1 && scanBooks[0].sourceType === 'pdf-image',
+    JSON.stringify(scanBooks.map(b => b.sourceType)));
+  check('扫描版 PDF 记录源页数', scanBooks[0].pageCount > 0, String(scanBooks[0].pageCount));
+  check('扫描版 PDF 有页段目录', Array.isArray(scanBooks[0].toc) && scanBooks[0].toc.length > 0,
+    JSON.stringify(scanBooks[0].toc?.length));
 
   // 2) 中文文件名 TXT 正常导入且名称正确
   await page.locator('.import-chip input[type=file]').setInputFiles(cnTxt);
   await page.waitForFunction(() => document.querySelector('.book-chip')?.textContent.includes('中文书名'),
     null, { timeout: 10000 });
-  check('中文文件名正确显示', (await page.locator('.book-chip').textContent()).includes('中文书名_质量测试'));
+  const chipTexts = await page.locator('.book-chip').allTextContents();
+  check('中文文件名正确显示', chipTexts.some(t => t.includes('中文书名_质量测试')), chipTexts.join(' | '));
 
   const books = await (await fetch(`${API}/books`)).json();
-  check('后端文件名无乱码', books[0].fileName === '中文书名_质量测试.txt', books[0].fileName);
+  const txtBook = books.find(b => b.fileName === '中文书名_质量测试.txt');
+  check('后端文件名无乱码', !!txtBook, books.map(b => b.fileName).join(' | '));
   check('摘要为正文摘录而非数字',
-    books[0].summary.includes('正文') && !/^[\d\s.,·]+$/.test(books[0].summary), books[0].summary.slice(0, 80));
-  check('摘要无目录标签', !/【|】/.test(books[0].summary), books[0].summary.slice(0, 80));
+    txtBook?.summary.includes('正文') && !/^[\d\s.,·]+$/.test(txtBook.summary), txtBook?.summary.slice(0, 80));
+  check('摘要无目录标签', !/【|】/.test(txtBook?.summary || ''), txtBook?.summary.slice(0, 80));
 
   await browser.close();
   console.log(`\n结果: ${pass} 通过, ${fail} 失败`);
