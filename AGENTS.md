@@ -98,20 +98,32 @@
 - 新增阅读形态要同时改三处：`rendition`（服务端归一）、`store.rendition` getter、
   `ReaderView` 的渲染分支与底栏页码文案。
 - 新增/修改格式解析，必须补 `tests/make-samples.mjs` 的样本与 `tests/documents.mjs` 的断言。
-- 「发现」页书架是**横排底部对齐 + hover 抬起**（V4，取代 V3 纵深叠排）：
+- 「发现」页书架是**横排底部对齐 + hover 抬起 + 横向滚动**（V5，取代 V4 的定宽裁切）：
   一行 flex `align-items: flex-end`，所有书等宽等高（`--card: clamp(44px, 4.8vw, 66px)`、
-  `--shelf-h: 240px`），间距 `--shelf-gap: 3px`（窄屏 2px）——由原 14px / 12px **缩小 80%**，
-  书几乎并排贴靠；
+  `--shelf-h: 240px`），间距 `--shelf-gap: 3px`（窄屏 2px）——由原 14px / 12px **缩小 80%**；
   **不再叠压**：不要负 margin、`--zi` 递增、`rotateY` 透视、`--depth` 明暗递减或逐本随机高度，
   也不要再引入右侧文字名牌（`.lift` / `.cover-title` 已删除）。
-- **默认不选中任何书**：书脊只做陈列，`.selected` / `aria-selected="true"` 都不出现；
-  `HomePane` 的 `index` 只服务下方信息区 / 轮播 / 开卷，不再传给 `BookShelf3D` 当选中态。
-- 交互：**鼠标 / 键盘 / 触屏抬起交给 CSS `:hover` / `:focus-visible` / `:active`**，
-  只对该书做 `translateY(-20%)`（自身高度的 20%），指针丢失立即归位；不缩放、不推进、不改宽高。
-  JS 只做两件事：点击书脊 → `emit('select', i)` 把信息区切到该本；横向拖动 > 40px →
+- **书多时横向滚动，不得裁掉首尾**：`.shelf-viewport`（`overflow-x:auto` / `overflow-y:hidden`、
+  两端渐隐 + 细滚动条）包住 `.shelf-row`；row 用 `width: max-content` + `min-width: 100%`，
+  书少时 `justify-content: center` 居中，书多时从第一本起排开、可滚到最后一本。
+  **禁止**再给 row 写 `max-width` 限宽或让 `.shelf` 用 `overflow:hidden` 硬裁
+  （18 本时曾左右各裁掉 2–5 本，首尾完全看不见且点不到）；`.shelf` 保持
+  `overflow: visible`，裁切只由 `.shelf-viewport` 的滚动容器负责。
+- `tests/layout.mjs` / `tests/toc.mjs` 是**只读结构诊断脚本**（默认打生产 3001，
+  可用 `READER_TEST_API` 指向隔离环境）。断言不得写死特定书名、特定 `rendition` 或
+  固定章节数上界：PDF 一律 `fixed`、一源页一节可达数百节，目录分「文本章节 / 页面缩略图」
+  两种形态；索引上界取书自身 `chapterCount`，允许少量扉页空章（多数章节有正文即可）。
+- **下方切换与当前书联动**：`HomePane` 的 `index` 仍是信息区 / 轮播 / 开卷的唯一来源；
+  另设 `activeIndex`（初始 `null` = 陈列态），点击书脊 / 箭头 / ← → / 拖动后与 `index` 同步并
+  传给 `BookShelf3D`。对应书加唯一 `.current` 标记（荧光顶条 + 描边、不抬书）与
+  `aria-selected="true"`，并由 `scrollToIndex()` 滚到视野中央；`role="listbox"` 配
+  `aria-activedescendant`。**首屏仍不选中任何书**，交互后才出现标记。
+- 交互：**抬起只交给 CSS `:hover` / `:active`**，只对该书做 `translateY(-20%)`，
+  指针丢失立即归位；`:focus-visible` 只描边、**不抬书**（否则键盘焦点书会与鼠标悬停那本
+  同时抬起）。JS 只做两件事：点击书脊 → `emit('select', i)`；横向拖动 > 40px →
   `emit('step', ±1)`。点击不进入阅读，开书唯一入口是信息区「开始 / 继续阅读」按钮。
 - 书脊竖排书名常驻、宽度锁死，防止书名漂移。
-  规矩见 `docs/design-system.md` 07 书架版面（V4 横排）。
+  规矩见 `docs/design-system.md` 07 书架版面（V5 可滚动横排）。
 - 分类管理统一在左侧导航：分类行「⋯」展开行内操作条（重命名 / 删除 / 上移下移），
   默认分类「全部书籍」不可改名或删除；阅读页内容管理浮层只保留书籍操作，不要加回分类块。
 - 导航折叠态（68px）禁止在 `.cat-list` 内做绝对定位浮层：提示必须 `Teleport to body` +

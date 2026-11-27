@@ -85,7 +85,9 @@ async function main() {
   check('书架渲染', await page.locator('.shelf-book').count() >= 3);
   check('默认不选中任何书',
     await page.locator('.shelf-book.selected').count() === 0
+      && await page.locator('.shelf-book.current').count() === 0
       && await page.locator('.shelf-book[aria-selected="true"]').count() === 0);
+  check('书架有横向滚动视口', await page.locator('.shelf-viewport').count() === 1);
 
   // 静止态：等宽等高、底部对齐、间距由 14px 缩小 80% 至 3px，没有书被抬起
   const rest = await page.evaluate(() => {
@@ -118,7 +120,7 @@ async function main() {
       heights: els.map(e => Math.round(e.getBoundingClientRect().height)),
       widths: els.map(e => Math.round(e.getBoundingClientRect().width)),
       info: document.querySelector('.info-title')?.textContent.trim() || '',
-      selected: document.querySelectorAll('.shelf-book.selected').length,
+      selected: document.querySelectorAll('.shelf-book.current, .shelf-book.selected').length,
     };
   });
   const m = hover.transforms[0].match(/matrix\(([^)]+)\)/);
@@ -139,16 +141,19 @@ async function main() {
   check('鼠标移开后归位', afterLeave.every(t => t === 'none'), afterLeave.join(' | '));
   check('右侧无文字名牌', await page.locator('.shelf .lift, .shelf .cover-title').count() === 0);
 
-  // 点击书脊只把下方信息区切到该本，不进入阅读、不产生选中 / 拿起
+  // 点击书脊：信息区切到该本、书脊出现当前书标记，不进入阅读、不抬起书
   const pickedTitle = await page.locator('.shelf-book').first().getAttribute('title');
   await page.locator('.shelf-book').first().click();
   await page.waitForTimeout(320);
   check('点击书架不跳转阅读', await page.locator('.reader').count() === 0);
   check('点击后信息区联动', (await page.locator('.info-title').textContent()).trim() === pickedTitle,
     `${pickedTitle} / ${(await page.locator('.info-title').textContent()).trim()}`);
-  check('点击后仍无选中态',
-    await page.locator('.shelf-book.selected').count() === 0
-      && await page.locator('.shelf-book[aria-selected="true"]').count() === 0);
+  check('点击后出现唯一的当前书标记',
+    await page.locator('.shelf-book.current').count() === 1
+      && await page.locator('.shelf-book[aria-selected="true"]').count() === 1);
+  check('当前书标记与信息区书名一致',
+    (await page.locator('.shelf-book.current').getAttribute('title')).trim()
+      === (await page.locator('.info-title').textContent()).trim());
 
   // 点击后移开指针：书归位，信息区保持
   await page.mouse.move(4, 4);
@@ -183,7 +188,10 @@ async function main() {
   const titleAfterDrag = await page.locator('.info-title').textContent();
   check('拖动切换书籍', titleAfterDrag !== titleAfterKey, `${titleAfterKey} -> ${titleAfterDrag}`);
   check('拖动不会误开书籍', await page.locator('.reader').count() === 0);
-  check('拖动后仍无选中态', await page.locator('.shelf-book.selected').count() === 0);
+  check('拖动后当前书标记仍唯一',
+    await page.locator('.shelf-book.current').count() === 1
+      && (await page.locator('.shelf-book.current').getAttribute('title')).trim()
+        === (await page.locator('.info-title').textContent()).trim());
 
   // 回车不开卷：阅读只由下方按钮触发
   await page.evaluate(() => document.activeElement?.blur());

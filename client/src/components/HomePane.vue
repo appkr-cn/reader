@@ -10,6 +10,9 @@ const store = useReaderStore();
 const fileInput = ref(null);
 const searchInput = ref(null);
 const index = ref(0);
+// 陈列态不选中任何书；交互（点击书脊 / 箭头 / 键盘 / 拖动）后才与 index 同步，
+// 让书脊标出「当前是哪本」并自动滚入视野
+const activeIndex = ref(null);
 const searchOpen = ref(false);
 const query = ref('');
 const searchIndex = ref(0);
@@ -87,9 +90,13 @@ const results = computed(() => {
   });
 });
 
-watch(() => store.activeCategoryId, () => { index.value = 0; });
+watch(() => store.activeCategoryId, () => {
+  index.value = 0;
+  activeIndex.value = null;
+});
 watch(books, (list) => {
   if (index.value > list.length - 1) index.value = Math.max(0, list.length - 1);
+  if (activeIndex.value != null) activeIndex.value = index.value;
 });
 watch(query, () => { searchIndex.value = 0; });
 watch(results, (list) => {
@@ -102,8 +109,9 @@ function step(delta) {
   const n = books.value.length;
   if (!n) return;
   index.value = (index.value + delta + n) % n;
+  activeIndex.value = index.value;
 }
-function select(i) { index.value = i; }
+function select(i) { index.value = i; activeIndex.value = i; }
 async function openBook(book) {
   if (!book) return;
   searchOpen.value = false;
@@ -333,10 +341,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           />
 
           <template v-else>
-            <!-- 书脊只做陈列：默认不选中任何书，hover 抬起由组件内 CSS 驱动；
-                 index 只服务下方信息区 / 轮播 / 开卷，不再传给书脊当选中态 -->
+            <!-- 书脊默认陈列、不选中任何书；一旦交互就把 activeIndex 传下去，
+                 让书脊标出当前书并自动滚到可见位置，与下方信息区始终对应 -->
             <BookShelf3D
               :books="books"
+              :active-index="activeIndex"
               @select="select"
               @step="step"
             />

@@ -1,12 +1,16 @@
-// 专项回归：发现页书架「横排底部对齐 + hover 抬起 20%」（V4）
-// 对应反馈：「删除叠放的设计，改为横排底部对齐，保持小间距大约一个字号，
-//            鼠标滑过时垂直向上 20%，鼠标丢失时归位。所有书的高度一致。
-//            发现页依旧保持默认不选中任何书的陈列状态」
-//           「书脊设计的书与书之间的间距缩小 80%」。
+// 专项回归：发现页书架「横排底部对齐 + hover 抬起 20% + 横向滚动 + 当前书联动」（V5）
+// 对应反馈：
+//   「删除叠放…横排底部对齐…hover 向上 20%…高度一致…默认不选中任何书」
+//   「书与书之间的间距缩小 80%」
+//   「书架的排列溢出部分无法展示出来，下方的切换也没有和对应的选中书本状态关联」
 //
-// 核心契约：静止时所有书等宽等高、底部贴齐架面、相邻间距由 14px 缩小 80% 至 3px；
-// 默认没有任何书处于选中 / 拿起状态；指针悬停只把该书 translateY(-20%)，
-// 移开即归位。点击书脊只把下方信息区切到该本，拖动 / 轮播 / 方向键仍可用。
+// 核心契约：
+//   1. 静止等宽等高、底部贴齐架面、间距 3px；默认无任何 current / selected / 抬起。
+//   2. 书多时 .shelf-viewport 可横向滚动：首屏第一本完整可见，滚到末尾能看到最后一本；
+//      两端渐隐提示还有书，不再把首尾硬裁掉。
+//   3. 交互（点击书脊 / 箭头 / 方向键 / 拖动）后，当前书出现唯一 .current 标记与
+//      aria-selected=true，与下方信息区书名一致，并自动滚入可视区。
+//   4. 只有 :hover 抬起该书 20%，移开归位；焦点态 / 当前书标记都不抬书。
 import { chromium } from 'playwright-core';
 
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
@@ -16,7 +20,7 @@ if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
 }
 const BASE = process.env.READER_TEST_BASE;
 const API = process.env.READER_TEST_API;
-const N = 6;
+const N = 18;   // 与用户实际书库规模一致，真实覆盖「书多溢出」场景
 
 let pass = 0, fail = 0;
 const check = (name, ok, detail = '') => {
@@ -49,7 +53,7 @@ async function main() {
   for (const b of books0) await fetch(`${API}/books/${b.id}`, { method: 'DELETE' });
   for (let i = 1; i <= N; i++) await importBook(`横排书${i}`);
   const seeded = await (await fetch(`${API}/books`)).json();
-  check('① 造样本书数量正确', seeded.length === N, String(seeded.length));
+  check('A1 造样本书数量正确（真实溢出规模）', seeded.length === N, String(seeded.length));
 
   const browser = await chromium.launch({ executablePath: EDGE, headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -57,15 +61,22 @@ async function main() {
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
-  // 统一观测面：尺寸 / 对齐 / 间距 / 变换 / 选中态 / 遗留令牌
+  // 统一观测面：尺寸 / 对齐 / 间距 / 变换 / 当前书 / 滚动视口 / 裁剪
   const probe = () => page.evaluate(() => {
     const els = [...document.querySelectorAll('.shelf-book')];
     const rs = els.map(e => e.getBoundingClientRect());
-    const shelfCs = getComputedStyle(document.querySelector('.shelf'));
+    const shelf = document.querySelector('.shelf');
+    const sr = shelf.getBoundingClientRect();
+    const vp = document.querySelector('.shelf-viewport');
+    const cur = document.querySelector('.shelf-book.current');
+    const vr = vp?.getBoundingClientRect();
+    const vcs = vp ? getComputedStyle(vp) : null;
+    const shelfCs = getComputedStyle(shelf);
     const firstCs = els.length ? getComputedStyle(els[0]) : null;
     return {
       count: els.length,
       selectedCount: document.querySelectorAll('.shelf-book.selected').length,
+      currentCount: document.querySelectorAll('.shelf-book.current').length,
       ariaSelected: document.querySelectorAll('.shelf-book[aria-selected="true"]').length,
       captionCount: document.querySelectorAll('.shelf .lift, .shelf .cover-title').length,
       widths: rs.map(r => Math.round(r.width)),
@@ -81,8 +92,30 @@ async function main() {
         : [],
       infoTitle: document.querySelector('.info-title')?.textContent.trim() || '',
       rowOverflow: (() => { const r = document.querySelector('.shelf-row'); return r.scrollWidth - r.clientWidth; })(),
+      viewport: vp ? {
+        exists: true,
+        scrollWidth: vp.scrollWidth,
+        clientWidth: vp.clientWidth,
+        scrollLeft: Math.round(vp.scrollLeft),
+        maxScroll: vp.scrollWidth - vp.clientWidth,
+        faded: vcs.maskImage !== 'none' || vcs.webkitMaskImage !== 'none',
+      } : { exists: false },
+      firstVisible: rs.length ? rs[0].left >= sr.left - 1 : false,
+      clippedLeft: rs.filter(r => r.left < sr.left - 1).length,
+      clippedRight: rs.filter(r => r.right > sr.right + 1).length,
+      curTitle: cur ? cur.getAttribute('title') : null,
+      curVisible: cur && vr
+        ? (cur.getBoundingClientRect().left >= vr.left - 1 && cur.getBoundingClientRect().right <= vr.right + 1)
+        : null,
+      floorTop: Math.round(document.querySelector('.shelf-floor').getBoundingClientRect().top),
     };
   });
+
+  const setScroll = (left) => page.evaluate((v) => {
+    const vp = document.querySelector('.shelf-viewport');
+    if (v === 'end') vp.scrollLeft = vp.scrollWidth;
+    else vp.scrollLeft = v;
+  }, left);
 
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.waitForSelector('.shelf-book', { timeout: 10000 });
@@ -90,74 +123,112 @@ async function main() {
   const a = await probe();
 
   // ---------- A. 静止态：横排陈列，默认不选中 ----------
-  check('② 书全部渲染', a.count === N, String(a.count));
-  check('③ 默认不选中任何书（无 .selected / aria-selected=true）',
-    a.selectedCount === 0 && a.ariaSelected === 0, `${a.selectedCount} / ${a.ariaSelected}`);
-  check('④ 默认整齐陈列（没有书被抬起）',
+  check('A2 书全部渲染', a.count === N, String(a.count));
+  check('A3 默认不选中任何书（无 current / selected / aria-selected=true）',
+    a.currentCount === 0 && a.selectedCount === 0 && a.ariaSelected === 0,
+    `${a.currentCount} / ${a.selectedCount} / ${a.ariaSelected}`);
+  check('A4 默认整齐陈列（没有书被抬起）',
     a.transforms.every(t => t === 'none'), a.transforms.join(' | '));
-  check('⑤ 所有书高度一致',
+  check('A5 所有书高度一致',
     Math.max(...a.heights) - Math.min(...a.heights) < 2, a.heights.join(','));
-  check('⑥ 所有书宽度一致',
+  check('A6 所有书宽度一致',
     Math.max(...a.widths) - Math.min(...a.widths) < 2, a.widths.join(','));
-  check('⑦ 底部对齐',
+  check('A7 底部对齐',
     Math.max(...a.bottoms) - Math.min(...a.bottoms) < 2, a.bottoms.join(','));
-  check('⑧ 间距缩小 80% 至约 3px 且均匀',
+  check('A8 书底贴齐架面线',
+    Math.abs(Math.max(...a.bottoms) - a.floorTop) <= 2,
+    `book=${Math.max(...a.bottoms)} floor=${a.floorTop}`);
+  check('A9 间距缩小 80% 至约 3px 且均匀',
     a.gaps.length > 0 && a.gaps.every(g => g >= 2 && g <= 4) && new Set(a.gaps).size === 1
       && a.gapToken === '3px',
     `${a.gaps.join(',')} token=${a.gapToken}`);
-  check('⑨ 无叠压、无遗留叠放令牌',
+  check('A10 无叠压、无遗留叠放令牌',
     a.gaps.every(g => g > 0) && a.legacyTokens.length === 0,
     `gaps=${a.gaps.join(',')} legacy=${a.legacyTokens.join(',')}`);
-  check('⑩ 右侧无文字名牌', a.captionCount === 0, String(a.captionCount));
-  check('⑪ 书脊宽度沿用上一版令牌',
+  check('A11 右侧无文字名牌', a.captionCount === 0, String(a.captionCount));
+  check('A12 书脊宽度沿用上一版令牌',
     a.cardToken === 'clamp(44px,4.8vw,66px)' && a.hToken === '240px',
     `${a.cardToken} / ${a.hToken}`);
   await page.screenshot({ path: 'C:/Users/Administrator/AppData/Local/Temp/reader-shelf-lift.png' });
 
-  // ---------- B. hover：只抬起指针那本 20%，移开归位 ----------
+  // ---------- B. 溢出可达：滚动视口 + 首尾都能看到 ----------
+  check('B1 横向滚动视口存在且两端渐隐',
+    a.viewport.exists && a.viewport.faded, JSON.stringify(a.viewport));
+  check('B2 书多时视口可横向滚动',
+    a.viewport.exists && a.viewport.scrollWidth > a.viewport.clientWidth,
+    `${a.viewport.scrollWidth} / ${a.viewport.clientWidth}`);
+  check('B3 首屏第一本完整可见、左侧 0 本被裁',
+    a.firstVisible && a.clippedLeft === 0, `clippedLeft=${a.clippedLeft}`);
+  check('B4 初始不主动滚动', a.viewport.scrollLeft === 0, String(a.viewport.scrollLeft));
+  await setScroll('end');
+  await page.waitForTimeout(350);
+  const right = await probe();
+  check('B5 滚到末尾后右侧 0 本被裁（最后一本可见）',
+    right.clippedRight === 0, `clippedRight=${right.clippedRight}`);
+  check('B6 末尾确实滚到底',
+    right.viewport.scrollLeft >= right.viewport.maxScroll - 2,
+    `${right.viewport.scrollLeft} / ${right.viewport.maxScroll}`);
+  await setScroll(0);
+  await page.waitForTimeout(350);
+
+  // ---------- C. hover：只抬起指针那本 20%，移开归位 ----------
   const infoBefore = a.infoTitle;
   await page.locator('.shelf-book').nth(2).hover();
   await page.waitForTimeout(320);
   const h = await probe();
   const liftTy = tyOf(h.transforms[2]);
-  check('⑫ 悬停该书垂直向上 20%',
+  check('C1 悬停该书垂直向上 20%',
     Math.abs(liftTy + 0.2 * h.heights[2]) <= 1.5,
     `ty=${liftTy} 20%*h=${(0.2 * h.heights[2]).toFixed(1)}`);
-  check('⑬ 其余书保持原位',
+  check('C2 其余书保持原位',
     h.transforms.every((t, i) => i === 2 || t === 'none'), h.transforms.join(' | '));
-  check('⑭ 悬停不改变任何书的宽高',
+  check('C3 悬停不改变任何书的宽高',
     Math.max(...h.widths) - Math.min(...h.widths) < 2
       && Math.max(...h.heights) - Math.min(...h.heights) < 2,
     `${h.widths.join(',')} / ${h.heights.join(',')}`);
-  check('⑮ 悬停不改变信息区、也不产生选中态',
-    h.infoTitle === infoBefore && h.selectedCount === 0 && h.ariaSelected === 0,
+  check('C4 悬停不改变信息区、也不产生当前书标记',
+    h.infoTitle === infoBefore && h.currentCount === 0 && h.ariaSelected === 0,
     `${infoBefore} -> ${h.infoTitle}`);
 
   await page.mouse.move(4, 4);
   await page.waitForTimeout(320);
   const rest = await probe();
-  check('⑯ 鼠标丢失后归位',
+  check('C5 鼠标丢失后归位',
     rest.transforms.every(t => t === 'none'), rest.transforms.join(' | '));
 
-  // ---------- C. 数据联动：点击 / 轮播 / 方向键 / 拖动仍可用 ----------
+  // ---------- D. 数据联动：点击 / 轮播 / 方向键 / 拖动 ----------
   const target = (await page.locator('.shelf-book').nth(4).getAttribute('title')).trim();
   await page.locator('.shelf-book').nth(4).click();
-  await page.waitForTimeout(300);
+  await page.mouse.move(4, 4);
+  await page.waitForTimeout(500);
   const c = await probe();
-  check('⑰ 点击书脊不进入阅读', await page.locator('.reader').count() === 0);
-  check('⑱ 点击后信息区联动到该书', c.infoTitle === target, `${target} / ${c.infoTitle}`);
-  check('⑲ 点击后仍无任何书被选中', c.selectedCount === 0 && c.ariaSelected === 0);
+  check('D1 点击书脊不进入阅读', await page.locator('.reader').count() === 0);
+  check('D2 点击后信息区联动到该书', c.infoTitle === target, `${target} / ${c.infoTitle}`);
+  check('D3 点击后当前书标记唯一且 aria-selected=true',
+    c.currentCount === 1 && c.ariaSelected === 1,
+    `current=${c.currentCount} aria=${c.ariaSelected}`);
+  check('D4 当前书与下方信息区书名一致', c.curTitle === c.infoTitle,
+    `${c.curTitle} / ${c.infoTitle}`);
+  check('D5 当前书在可视区内', c.curVisible === true, String(c.curVisible));
+  check('D6 当前书标记 / 焦点态都不抬书（移开鼠标后无残留抬起）',
+    c.transforms.every(t => t === 'none'), c.transforms.join(' | '));
 
   const t0 = (await page.locator('.info-title').textContent()).trim();
   await page.locator('.step-btn').nth(1).click();
-  await page.waitForTimeout(300);
-  const t1 = (await page.locator('.info-title').textContent()).trim();
-  check('⑳ 轮播按钮推进信息区', t0 !== t1, `${t0} -> ${t1}`);
+  await page.waitForTimeout(500);
+  const c1 = await probe();
+  check('D7 轮播按钮推进信息区', t0 !== c1.infoTitle, `${t0} -> ${c1.infoTitle}`);
+  check('D8 轮播后当前书标记仍与信息区一致',
+    c1.currentCount === 1 && c1.curTitle === c1.infoTitle,
+    `${c1.curTitle} / ${c1.infoTitle}`);
 
   await page.keyboard.press('ArrowRight');
-  await page.waitForTimeout(300);
-  const t2 = (await page.locator('.info-title').textContent()).trim();
-  check('㉑ 方向键切换信息区', t2 !== t1, `${t1} -> ${t2}`);
+  await page.waitForTimeout(500);
+  const c2 = await probe();
+  check('D9 方向键切换信息区', c2.infoTitle !== c1.infoTitle, `${c1.infoTitle} -> ${c2.infoTitle}`);
+  check('D10 方向键后当前书标记仍与信息区一致',
+    c2.currentCount === 1 && c2.curTitle === c2.infoTitle,
+    `${c2.curTitle} / ${c2.infoTitle}`);
 
   const shelfBox = await page.locator('.shelf').boundingBox();
   const cy = shelfBox.y + shelfBox.height * 0.55;
@@ -165,15 +236,36 @@ async function main() {
   await page.mouse.down();
   await page.mouse.move(shelfBox.x + shelfBox.width / 2 - 150, cy, { steps: 10 });
   await page.mouse.up();
-  await page.waitForTimeout(300);
-  const t3 = (await page.locator('.info-title').textContent()).trim();
-  check('㉒ 横向拖动换一本', t3 !== t2, `${t2} -> ${t3}`);
-  check('㉓ 拖动不误开书', await page.locator('.reader').count() === 0);
+  await page.mouse.move(4, 4);
+  await page.waitForTimeout(500);
+  const c3 = await probe();
+  check('D11 横向拖动换一本', c3.infoTitle !== c2.infoTitle, `${c2.infoTitle} -> ${c3.infoTitle}`);
+  check('D12 拖动不误开书', await page.locator('.reader').count() === 0);
+  check('D13 拖动后当前书标记仍唯一',
+    c3.currentCount === 1 && c3.curTitle === c3.infoTitle,
+    `${c3.curTitle} / ${c3.infoTitle}`);
 
-  const d = await probe();
-  check('㉔ 行内不溢出、全程无控制台错误',
-    d.rowOverflow <= 2 && errors.length === 0,
-    `overflow=${d.rowOverflow} errors=${errors.slice(0, 3).join(' | ')}`);
+  // ---------- E. 自动滚动：切到最后一本书时把它带进视野 ----------
+  for (let i = 0; i < N + 2; i++) {
+    const n = (await page.locator('.ctrl-count strong').textContent()).trim();
+    if (n === String(N).padStart(2, '0')) break;
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(60);
+  }
+  await page.waitForTimeout(1000);
+  const e = await probe();
+  check('E1 切到最后一本书', (await page.locator('.ctrl-count strong').textContent()).trim()
+    === String(N).padStart(2, '0'));
+  check('E2 自动横向滚动已发生', e.viewport.scrollLeft > 0, String(e.viewport.scrollLeft));
+  check('E3 最后一本书在可视区内', e.curVisible === true, String(e.curVisible));
+  check('E4 末尾不再被裁', e.clippedRight === 0, `clippedRight=${e.clippedRight}`);
+  check('E5 当前书仍唯一且与信息区一致',
+    e.currentCount === 1 && e.curTitle === e.infoTitle,
+    `${e.curTitle} / ${e.infoTitle}`);
+
+  check('F1 行内不溢出、全程无控制台错误',
+    e.rowOverflow <= 2 && errors.length === 0,
+    `overflow=${e.rowOverflow} errors=${errors.slice(0, 3).join(' | ')}`);
 
   await browser.close();
   console.log(`\n结果: ${pass} 通过, ${fail} 失败`);
