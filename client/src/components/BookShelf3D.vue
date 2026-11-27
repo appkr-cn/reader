@@ -28,23 +28,21 @@ function styleOf(book) {
 }
 
 const current = computed(() => props.books[props.index] || null);
-/* 哪一本翻开成封面。null = 全部保持竖排书脊（首屏默认，不预览任何封面）；
-   只有鼠标滑过 / 点击 / 换书时才翻开，鼠标没动过就永远是整排书脊。 */
-const opened = ref(null);
+/* 哪一本正被鼠标指着、翻开成封面。null = 整排书脊。
+   展开纯由指针进出决定：指针离开那本书（或离开整个书架）立刻收起，
+   所以任何时候最多只有指针下那一本是展开的，书架静止时永远是整排书脊。 */
+const hovered = ref(null);
 const listKey = ref(props.books.map((b) => b.id).join('|'));
 
-watch(() => [props.index, props.books.map((b) => b.id).join('|')], ([i, key]) => {
+watch(() => props.books.map((b) => b.id).join('|'), (key) => {
   // 书单变了（切分类 / 刷新）先收回所有封面，恢复整排书脊
-  if (key !== listKey.value) {
-    listKey.value = key;
-    opened.value = null;
-    return;
-  }
-  opened.value = i;
+  if (key === listKey.value) return;
+  listKey.value = key;
+  hovered.value = null;
 });
 
 /* ------------------------------------------------------------ 交互
-   悬停即展开（手风琴）；点击只确认选中，不进入阅读；
+   悬停展开（手风琴），指针移开立刻收起；点击只确认选中，不进入阅读；
    横向拖动超过阈值翻一本，拖动过程中不响应悬停。 */
 let downX = 0;
 let downY = 0;
@@ -53,19 +51,37 @@ let dragging = false;
 let swallowClick = false;
 let ignoreEnter = false;
 
-function pick(i) {
+function pick(i, e) {
   if (swallowClick) return;
-  opened.value = i;
   if (i !== props.index) emit('select', i);
+  // 触屏 / 键盘没有 hover：点中即展开，直到点别处
+  if (e && e.pointerType === 'touch') hovered.value = i;
 }
 
 function onEnter(i, e) {
   if (pointerId != null || dragging || ignoreEnter) return;
   if (e.pointerType === 'touch') return;
-  pick(i);
+  hovered.value = i;
+  // 信息区与展开的那本保持一致，否则「看到封面 A、下方写着 B」
+  if (i !== props.index) emit('select', i);
+}
+function onLeaveBook(i) {
+  if (hovered.value === i) hovered.value = null;
 }
 function onLeave() {
   ignoreEnter = false;
+  hovered.value = null;
+}
+function onFocusIn(i) {
+  if (pointerId != null || dragging) return;
+  hovered.value = i;
+}
+function onFocusOut(i, e) {
+  if (hovered.value !== i) return;
+  // 焦点只是在书与书之间移动时交给 focusin 处理，别先收起再展开
+  const next = e.relatedTarget;
+  if (next && next.closest && next.closest('.shelf-book')) return;
+  hovered.value = null;
 }
 function onPointerDown(e) {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -78,7 +94,11 @@ function onPointerMove(e) {
   if (pointerId == null || e.pointerId !== pointerId || dragging) return;
   const dx = e.clientX - downX;
   const dy = e.clientY - downY;
-  if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) dragging = true;
+  if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+    dragging = true;
+    // 拖动是「翻页手势」，不该顺手翻开某本
+    hovered.value = null;
+  }
 }
 function onPointerUp(e) {
   if (pointerId == null) return;
@@ -95,6 +115,7 @@ function onPointerUp(e) {
 function onPointerCancel() {
   pointerId = null;
   dragging = false;
+  hovered.value = null;
 }
 </script>
 
@@ -117,16 +138,19 @@ function onPointerCancel() {
         v-for="(book, i) in books"
         :key="book.id"
         class="shelf-book"
-        :class="[kindOf(book), { active: opened === i, selected: i === index }]"
+        :class="[kindOf(book), { active: hovered === i, selected: i === index }]"
         :style="styleOf(book)"
         :title="book.title"
         role="option"
         :aria-selected="i === index"
-        :aria-label="opened === i
+        :aria-label="hovered === i
           ? `${book.title}，第 ${i + 1} 本，共 ${books.length} 本，已展开，用下方按钮开始阅读`
-          : `${book.title}，第 ${i + 1} 本，共 ${books.length} 本，悬停或点击展开`"
+          : `${book.title}，第 ${i + 1} 本，共 ${books.length} 本，悬停查看封面，点击选中`"
         @pointerenter="onEnter(i, $event)"
-        @click="pick(i)"
+        @pointerleave="onLeaveBook(i)"
+        @focusin="onFocusIn(i)"
+        @focusout="onFocusOut(i, $event)"
+        @click="pick(i, $event)"
       >
         <span class="spine">
           <span class="spine-no">NO.{{ pad(i) }}</span>
@@ -213,14 +237,8 @@ function onPointerCancel() {
   /* 只动 flex-basis 一个变量：宽度从书脊宽平滑翻到封面宽；
      不参与收缩，保证展开位始终正好等于封面宽度，封面永不被裁 */
   flex: 0 0 var(--open);
-  cursor: default;
   transform: translateY(-6px);
   box-shadow: 0 16px 30px -16px rgba(6, 10, 8, 0.55);
-}
-/* 悬停提示：只轻提一点，宽度仍由选中决定，避免两本同时变大撞在一起 */
-.shelf-book:not(.active):hover {
-  transform: translateY(-9px);
-  box-shadow: 0 12px 22px -14px rgba(6, 10, 8, 0.45);
 }
 .shelf-book:focus-visible { outline: none; }
 .shelf-book:focus-visible .spine { outline: 2px solid var(--app-accent-strong); outline-offset: -2px; }
@@ -263,9 +281,8 @@ function onPointerCancel() {
     var(--app-cover-ink);
   color: var(--app-cover-ink-text);
 }
-.shelf-book:not(.active):hover .spine { border-color: var(--app-accent-strong); }
-/* 首屏没有任何封面展开，用书脚一条荧光标记指出信息区对应的是哪一本 */
-.shelf-book.selected:not(.active) .spine::after {
+/* 首屏整排书脊，用书脚一条荧光标记指出信息区对应的是哪一本 */
+.shelf-book.selected .spine::after {
   content: "";
   position: absolute;
   left: 0;
@@ -403,6 +420,7 @@ function onPointerCancel() {
   letter-spacing: 0.02em;
   line-height: 1.5;
   text-align: center;
+  text-wrap: balance;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 4;

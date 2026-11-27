@@ -87,6 +87,14 @@ async function main() {
   const boxes = await page.$$eval('.shelf-book', (els) => els.map((e) => e.getBoundingClientRect().x));
   check('书与书不重叠', boxes.every((x, i) => i === 0 || x > boxes[i - 1]));
 
+  // 指针离开书架 → 整排立刻收回成书脊，不保留最后悬停那本的封面
+  await page.mouse.move(4, 4);
+  await page.waitForTimeout(850);
+  const restWidths = await page.$$eval('.shelf-book', (els) => els.map((e) => e.getBoundingClientRect().width));
+  check('指针移开后不再展开封面', await page.locator('.shelf-book.active').count() === 0);
+  check('指针移开后整排都是书脊宽', Math.max(...restWidths) < Math.min(...restWidths) * 1.6,
+    restWidths.map(Math.round).join(','));
+
   // 封面文字版面固定：书脊态的书也按最终封面宽度排版，展开只是被揭开，不重排
   const titleLayout = await page.$$eval('.shelf-book .cover-title', (els) => els.map((e) => {
     const cs = getComputedStyle(e);
@@ -116,9 +124,16 @@ async function main() {
   await page.locator('.shelf-book').first().click();
   await page.waitForTimeout(700);
   check('点击书架不跳转阅读', await page.locator('.reader').count() === 0);
-  check('点击书架只切换选中', await page.locator('.shelf-book.active').count() === 1);
+  check('点击书架只切换选中',
+    await page.locator('.shelf-book[aria-selected="true"]').getAttribute('title') === pickedTitle);
   check('选中信息联动', (await page.locator('.info-title').textContent()).trim() === pickedTitle,
     `${pickedTitle} / ${(await page.locator('.info-title').textContent()).trim()}`);
+
+  // 点击后移开指针：封面收起，但选中（信息区 / 开卷按钮目标）不变
+  await page.mouse.move(4, 4);
+  await page.waitForTimeout(850);
+  check('移开指针后封面收起', await page.locator('.shelf-book.active').count() === 0);
+  check('移开指针后选中不丢', (await page.locator('.info-title').textContent()).trim() === pickedTitle);
 
   const counterBefore = (await page.locator('.ctrl-count').textContent()).replace(/\s+/g, ' ');
   const titleBefore = await page.locator('.info-title').textContent();
@@ -135,17 +150,18 @@ async function main() {
   const titleAfterKey = await page.locator('.info-title').textContent();
   check('方向键切换书籍', titleAfterKey !== titleAfter);
 
-  // 拖动切换
+  // 拖动切换（鼠标落在书架中部会顺带选中中间那本，所以往右拖 = 退回上一本）
   const shelfBox = await page.locator('.shelf').boundingBox();
   const cy = shelfBox.y + shelfBox.height * 0.55;
   await page.mouse.move(shelfBox.x + shelfBox.width / 2, cy);
   await page.mouse.down();
-  await page.mouse.move(shelfBox.x + shelfBox.width / 2 - 150, cy, { steps: 10 });
+  await page.mouse.move(shelfBox.x + shelfBox.width / 2 + 150, cy, { steps: 10 });
   await page.mouse.up();
   await page.waitForTimeout(700);
   const titleAfterDrag = await page.locator('.info-title').textContent();
   check('拖动切换书籍', titleAfterDrag !== titleAfterKey, `${titleAfterKey} -> ${titleAfterDrag}`);
   check('拖动不会误开书籍', await page.locator('.reader').count() === 0);
+  check('拖动后指针停留不误展开', await page.locator('.shelf-book.active').count() === 0);
 
   // 回车不开卷：阅读只由下方按钮触发
   await page.evaluate(() => document.activeElement?.blur());
