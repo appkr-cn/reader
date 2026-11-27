@@ -101,7 +101,8 @@ function onPointerCancel() {
 
 <style scoped>
 /* ---------------------------------------------------------------- 舞台
-   横排底部对齐：所有书等宽等高，底部贴齐架面，间距约一个字号。
+   横排底部对齐：所有书等宽等高，底部贴齐架面，间距紧凑。
+   间距由原来的 14px（窄屏 12px）缩小 80% → 3px（窄屏 2px），书几乎并排贴靠。
    不再叠压、不加透视、不做明暗层次；指针悬停时只把该书向上抬起 20%，
    指针离开立刻归位。默认整齐陈列，没有任何书处于选中 / 拿起状态。 */
 .shelf {
@@ -110,7 +111,7 @@ function onPointerCancel() {
   padding: 20px 26px 46px;
   --card: clamp(44px, 4.8vw, 66px);
   --shelf-h: 240px;
-  --shelf-gap: 14px;              /* 约一个字号（界面正文 14px） */
+  --shelf-gap: 3px;               /* 14px 缩小 80% */
   overflow: hidden;
   isolation: isolate;
   touch-action: pan-y;
@@ -280,7 +281,7 @@ function onPointerCancel() {
     height: 300px;
     padding: 12px 12px 40px;
     --shelf-h: 196px;
-    --shelf-gap: 12px;
+    --shelf-gap: 2px;              /* 12px 缩小 80% */
   }
   .shelf-floor { left: 12px; right: 12px; bottom: 40px; }
   .spine-title { font-size: 11.5px; }

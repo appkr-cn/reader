@@ -80,14 +80,14 @@ async function main() {
   check('返回落到发现主页', await page.locator('.shelf-book').count() >= 3 && await page.locator('.reader').count() === 0);
 
   // 3) 发现页：横排书脊陈列（已在发现版面，点击仍幂等）
-  await page.locator('.dock button', { hasText: '书脊' }).click();
+  await page.locator('.dock button', { hasText: '书架' }).click();
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
   check('书架渲染', await page.locator('.shelf-book').count() >= 3);
   check('默认不选中任何书',
     await page.locator('.shelf-book.selected').count() === 0
       && await page.locator('.shelf-book[aria-selected="true"]').count() === 0);
 
-  // 静止态：等宽等高、底部对齐、间距约一个字号，没有书被抬起
+  // 静止态：等宽等高、底部对齐、间距由 14px 缩小 80% 至 3px，没有书被抬起
   const rest = await page.evaluate(() => {
     const els = [...document.querySelectorAll('.shelf-book')];
     const rs = els.map(e => e.getBoundingClientRect());
@@ -102,8 +102,8 @@ async function main() {
   check('所有书高度一致', Math.max(...rest.heights) - Math.min(...rest.heights) < 2, rest.heights.join(','));
   check('所有书宽度一致', Math.max(...rest.widths) - Math.min(...rest.widths) < 2, rest.widths.join(','));
   check('底部对齐', Math.max(...rest.bottoms) - Math.min(...rest.bottoms) < 2, rest.bottoms.join(','));
-  check('间距约一个字号且均匀',
-    rest.gaps.length > 0 && rest.gaps.every(g => g >= 10 && g <= 18) && new Set(rest.gaps).size === 1,
+  check('间距缩小 80% 至约 3px 且均匀',
+    rest.gaps.length > 0 && rest.gaps.every(g => g >= 2 && g <= 4) && new Set(rest.gaps).size === 1,
     rest.gaps.join(','));
   check('默认整齐陈列（无书被抬起）', rest.transforms.every(t => t === 'none'), rest.transforms.join(' | '));
 
@@ -201,7 +201,7 @@ async function main() {
   check('阅读中点分类回到宫格', await page.locator('.cover-card').count() >= 3 && await page.locator('.reader').count() === 0);
 
   // 5) 搜索：/ → 输入 → Enter
-  await page.locator('.dock button', { hasText: '书脊' }).click();
+  await page.locator('.dock button', { hasText: '书架' }).click();
   await page.waitForSelector('.shelf-book');
   const targetTitle = (await page.locator('.info-title').textContent()).trim();
   await page.locator('.home-top .search-btn').click();

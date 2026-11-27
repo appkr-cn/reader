@@ -233,23 +233,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     <div class="home-fx" aria-hidden="true"></div>
 
     <header class="home-top">
-      <!-- 发现页本就在主页，chip 可点回主页（幂等）；
-           分类页只做位置文本：不再挂一个隐藏的「回主页」跳转，
-           回主页统一交给左上角品牌图标与左侧 #0 发现 -->
-      <component
-        :is="store.homeNav ? 'button' : 'div'"
-        class="home-chip"
-        :class="{ 'is-static': !store.homeNav }"
-        :type="store.homeNav ? 'button' : null"
-        :title="store.homeNav ? '回到主页（发现）' : null"
-        :aria-current="store.homeNav ? null : 'page'"
-        @click="store.homeNav && store.goHome()"
-      >
+      <!-- 面包屑统一为纯文本位置标签：发现页 / 分类页都不可点、不触发回主页；
+           回主页只保留左上角品牌图标与左侧 #0 发现两个明确入口 -->
+      <div class="home-chip" aria-label="当前位置">
         <span class="chip-dot" aria-hidden="true"></span>
         <span class="chip-root">书斋</span>
         <span class="chip-sep" aria-hidden="true">/</span>
         <span class="chip-cur">{{ store.homeNav ? '发现' : categoryTitle }}</span>
-      </component>
+      </div>
       <span class="app-label top-label">READING / ARCHIVE</span>
       <span class="top-spacer"></span>
       <button
@@ -410,8 +401,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <button class="mb-btn ghost" @click="toggleManage">完成</button>
     </div>
 
-    <!-- 唯一的版式切换入口：只说「这批书怎么摆」，用纯版式名，
-         不再借用左侧导航的「发现 / 书架」；竖线后是全局工具 -->
+    <!-- 唯一的版式切换入口：只说「这批书怎么摆」，版式名「宫格 / 书架」
+         （书架 = 横排书脊陈列，不与左侧导航的「发现 / 全部书籍」重名）；
+         竖线后是全局工具 -->
     <nav v-if="!manage" class="dock" aria-label="工具与版式切换">
       <button class="dock-view" :class="{ on: view === 'grid' && !meOpen }" title="切换为书封宫格版式（留在当前页）" @click="goShelf">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -419,12 +411,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         </svg>
         <span>宫格</span>
       </button>
-      <button class="dock-view" :class="{ on: view === 'discover' && !meOpen }" title="切换为横排书脊版式（留在当前页）" @click="goDiscover">
+      <button class="dock-view" :class="{ on: view === 'discover' && !meOpen }" title="切换为书架（横排书脊）版式（留在当前页）" @click="goDiscover">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="8.5" />
           <path d="M15.5 8.5l-2 5-5 2 2-5z" />
         </svg>
-        <span>书脊</span>
+        <span>书架</span>
       </button>
       <span class="dock-sep" aria-hidden="true"></span>
       <button class="dock-tool" @click="pickFile">
@@ -606,27 +598,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   height: 2px;
   background: var(--app-accent);
 }
+/* 位置面包屑：所有导航页统一为纯文本，不再是按钮、不挂跳转、无 hover 可点暗示 */
 .home-chip {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   padding: 5px 9px 5px 7px;
-  border: 1px solid var(--app-line);
+  border: 1px solid transparent;
   border-radius: 2px;
-  background: var(--app-panel);
+  background: transparent;
   color: var(--app-ink);
   font-size: var(--app-fs-note);
-  cursor: pointer;
-  transition: border-color 0.2s var(--app-ease);
-}
-.home-chip:hover { border-color: var(--app-line-strong); }
-/* 分类页：面包屑只做位置文本，去掉一切「可点」的视觉暗示 */
-.home-chip.is-static {
   cursor: default;
-  border-color: transparent;
-  background: transparent;
+  user-select: none;
 }
-.home-chip.is-static:hover { border-color: transparent; }
 .chip-dot { width: 6px; height: 6px; background: var(--app-accent); }
 .chip-root { font-weight: 600; letter-spacing: 0.04em; }
 .chip-sep { color: var(--app-dim); }

@@ -1,9 +1,10 @@
 // 专项回归：发现页书架「横排底部对齐 + hover 抬起 20%」（V4）
 // 对应反馈：「删除叠放的设计，改为横排底部对齐，保持小间距大约一个字号，
 //            鼠标滑过时垂直向上 20%，鼠标丢失时归位。所有书的高度一致。
-//            发现页依旧保持默认不选中任何书的陈列状态」。
+//            发现页依旧保持默认不选中任何书的陈列状态」
+//           「书脊设计的书与书之间的间距缩小 80%」。
 //
-// 核心契约：静止时所有书等宽等高、底部贴齐架面、相邻间距约一个字号；
+// 核心契约：静止时所有书等宽等高、底部贴齐架面、相邻间距由 14px 缩小 80% 至 3px；
 // 默认没有任何书处于选中 / 拿起状态；指针悬停只把该书 translateY(-20%)，
 // 移开即归位。点击书脊只把下方信息区切到该本，拖动 / 轮播 / 方向键仍可用。
 import { chromium } from 'playwright-core';
@@ -100,8 +101,9 @@ async function main() {
     Math.max(...a.widths) - Math.min(...a.widths) < 2, a.widths.join(','));
   check('⑦ 底部对齐',
     Math.max(...a.bottoms) - Math.min(...a.bottoms) < 2, a.bottoms.join(','));
-  check('⑧ 间距约一个字号且均匀',
-    a.gaps.length > 0 && a.gaps.every(g => g >= 10 && g <= 18) && new Set(a.gaps).size === 1,
+  check('⑧ 间距缩小 80% 至约 3px 且均匀',
+    a.gaps.length > 0 && a.gaps.every(g => g >= 2 && g <= 4) && new Set(a.gaps).size === 1
+      && a.gapToken === '3px',
     `${a.gaps.join(',')} token=${a.gapToken}`);
   check('⑨ 无叠压、无遗留叠放令牌',
     a.gaps.every(g => g > 0) && a.legacyTokens.length === 0,

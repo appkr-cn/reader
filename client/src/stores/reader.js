@@ -133,7 +133,8 @@ export const useReaderStore = defineStore('reader', {
       this.libraryView = 'grid';
     },
 
-    // 回到主页：发现版面 + 全部书籍（面包屑「书斋 / 发现」的根）
+    // 回到主页：发现版面 + 全部书籍。只由品牌图标 / 左侧 #0 发现 / 阅读页返回调用；
+    // 位置面包屑已是纯文本，不再挂这个跳转。
     goHome() {
       this.pane = 'library';
       this.homeNav = true;
@@ -141,7 +142,7 @@ export const useReaderStore = defineStore('reader', {
       this._activeCategory = 1;
     },
 
-    // 纯形态切换：只改「当前导航页里书怎么摆」（宫格 / 书脊）。
+    // 纯形态切换：只改「当前导航页里书怎么摆」（宫格 / 书架＝横排书脊）。
     // 绝不触碰 homeNav / _activeCategory，所以左侧高亮、面包屑、栏目标题都不会跳页。
     setView(view = 'discover') {
       this.pane = 'library';

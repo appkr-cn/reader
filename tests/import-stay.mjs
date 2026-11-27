@@ -1,6 +1,6 @@
-// 专项回归：导入后留在当前导航页 + 面包屑只在发现页可点回主页
+// 专项回归：导入后留在当前导航页 + 面包屑在所有导航页都只是纯文本位置标签
 // 对应反馈：「在指定导航页内，导入文件后跳到主页了，我想它留在当前页」
-//           「发现页面包屑点发现跳到主页；其他导航页不该也跳回主页，只做文本展示」
+//           「面包屑-发现也改为纯文本不触发点击回到主页的设计」
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -74,13 +74,28 @@ async function main() {
   const cat = categories.find(c => c.name === CAT);
   check('测试分类已创建', !!cat, JSON.stringify(categories.map(c => c.name)));
 
-  // ---------- A. 发现页面包屑：点击应回到主页（发现版面），而非「全部书籍」宫格 ----------
+  // ---------- A. 发现页面包屑：纯文本位置标签，不挂任何回主页跳转 ----------
   check('初始在发现主页', await chipCur() === '发现' && await page.locator('.shelf-book').count() >= 3);
+  const homeChip = await page.locator('.home-chip').evaluate((e) => ({
+    tag: e.tagName.toLowerCase(),
+    cursor: getComputedStyle(e).cursor,
+    title: e.getAttribute('title'),
+    ariaLabel: e.getAttribute('aria-label'),
+  }));
+  check('发现页面包屑是纯文本（非按钮、无可点暗示）',
+    homeChip.tag !== 'button' && homeChip.cursor === 'default' && homeChip.title === null,
+    JSON.stringify(homeChip));
+  check('发现页面包屑无跳转语义', homeChip.ariaLabel === '当前位置', JSON.stringify(homeChip));
+  // 从宫格形态点面包屑：若还挂着 goHome()，会跳回发现版面；纯文本则原地不动
+  await page.locator('.dock button', { hasText: '宫格' }).click();
+  await page.waitForSelector('.cover-card', { timeout: 8000 });
   await page.locator('.home-chip').click();
   await page.waitForTimeout(350);
-  check('发现页点面包屑仍在发现版面',
-    await page.locator('.shelf-book').count() >= 3 && await page.locator('.cover-card').count() === 0);
-  check('发现页点面包屑不会跳到全部书籍宫格', await chipCur() === '发现', await chipCur());
+  check('发现页点面包屑不触发 goHome，仍停在宫格',
+    await page.locator('.cover-card').count() >= 1 && await page.locator('.shelf-book').count() === 0);
+  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.waitForSelector('.shelf-book', { timeout: 8000 });
+  check('切回书架后仍在发现主页', await chipCur() === '发现', await chipCur());
 
   // ---------- B. 进入指定分类，导入后应留在当前分类页 ----------
   await page.locator('.cat-item', { hasText: CAT }).click();
@@ -102,14 +117,16 @@ async function main() {
     !!imported && Number(imported.categoryId) === Number(cat.id),
     JSON.stringify({ categoryId: imported?.categoryId, expect: cat.id }));
 
-  // ---------- C. 分类页面包屑只做位置文本：点击不再跳回主页 ----------
+  // ---------- C. 分类页面包屑同样是纯文本：点击不跳回主页 ----------
   const catChip = await page.locator('.home-chip').evaluate((e) => ({
     tag: e.tagName.toLowerCase(),
     cursor: getComputedStyle(e).cursor,
     label: e.querySelector('.chip-cur')?.textContent.trim(),
+    title: e.getAttribute('title'),
   }));
-  check('分类页面包屑是纯文本（非按钮）',
-    catChip.tag !== 'button' && catChip.cursor === 'default', JSON.stringify(catChip));
+  check('分类页面包屑是纯文本（非按钮、无回主页提示）',
+    catChip.tag !== 'button' && catChip.cursor === 'default' && catChip.title === null,
+    JSON.stringify(catChip));
   check('分类页面包屑标注当前分类', catChip.label === CAT, catChip.label);
   await page.locator('.home-chip').click();
   await page.waitForTimeout(350);
