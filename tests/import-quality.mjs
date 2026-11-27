@@ -39,8 +39,9 @@ async function main() {
   await page.waitForFunction(() => document.querySelector('.cover-card')?.textContent.includes('中国历代诗词'),
     null, { timeout: 15000 });
   const scanBooks = await (await fetch(`${API}/books`)).json();
-  check('扫描版 PDF 原样导入', scanBooks.length === 1 && scanBooks[0].sourceType === 'pdf-image',
+  check('扫描版 PDF 原样导入', scanBooks.length === 1 && scanBooks[0].sourceType === 'pdf',
     JSON.stringify(scanBooks.map(b => b.sourceType)));
+  check('扫描版 PDF 按固定版式渲染', scanBooks[0].rendition === 'fixed', String(scanBooks[0].rendition));
   check('扫描版 PDF 记录源页数', scanBooks[0].pageCount > 0, String(scanBooks[0].pageCount));
   check('扫描版 PDF 有页段目录', Array.isArray(scanBooks[0].toc) && scanBooks[0].toc.length > 0,
     JSON.stringify(scanBooks[0].toc?.length));

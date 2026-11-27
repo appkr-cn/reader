@@ -11,7 +11,7 @@
 | --- | --- | --- | --- | --- |
 | TXT / MD | 编码归一 → 章节切分 / Markdown 转块 | 统一重排引擎 | 文本 + 基本结构 | chardet、iconv-lite、markdown-it |
 | EPUB 2/3 | 解包 → OPF/NAV → 每节 XHTML 消毒 → 块模型 | 统一重排引擎 | 文 + 图 + 结构（丢原版式） | @likecoin/epub-ts、jszip、cheerio |
-| PDF | 文字层 → 重排；扫描件 → 原页位图 | 重排 / 固定页 | 原样 | pdfjs-dist、pdf-parse（现有） |
+| PDF | 读书签/页数/元数据 → 一律原页渲染（V2 修订） | 固定页 | 原样 | pdfjs-dist、pdf-parse（现有） |
 | DOCX | mammoth 转语义 HTML → 块模型 | 统一重排引擎 | 文 + 图 + 表（丢浮动版式） | mammoth、sanitize-html |
 | PPTX | 导入时预渲染成 HTML/SVG 幻灯片 | 幻灯片舞台（定宽等比缩放） | 高（形状/图表/图片） | @meshesha/pptxjs |
 | CBZ（漫画） | 解包 → 图片序列 | 固定页 | 原样 | jszip |
@@ -19,10 +19,14 @@
 核心思路：**导入时归一化（服务端一次性做完重活），阅读端只认三种 rendition**：
 
 ```
-reflowable  重排正文：TXT / MD / EPUB / DOCX / 文字层 PDF
-fixed       固定页：扫描件 PDF / CBZ / 固定版式 EPUB
+reflowable  重排正文：TXT / MD / EPUB / DOCX
+fixed       固定页：所有 PDF / CBZ / 固定版式 EPUB
 slides      幻灯片：PPTX
 ```
+
+> **V2 修订（2026-11-27）**：PDF 不再按「有无文字层」二分重排。
+> 原因与完整方案见 `docs/pdf-rendering.md`：带书签的精排 PDF 被重排会丢原版式，
+> 而 pdf.js 缺 cMap/标准字体资源时中文汉字整片不绘制。两者都已修复。
 
 这样能复用现有已经打磨好的东西：分页引擎、四套主题、字号/栏宽/页边距、目录侧栏、页眉页脚、进度恢复、
 「沉浸只淡出不改尺寸」的规矩。**不为每种格式各写一套阅读器**，只为每类内容设计正确的入口。
@@ -447,7 +451,12 @@ ZIP → META-INF/container.xml → OPF（metadata/manifest/spine）
 
 | 套件 | 覆盖 | 结果 |
 | --- | --- | --- |
-| `tests/formats.mjs` | 嗅探 / 编码 / 伪装文件 / asset 穿越 / 删书清理 | 22 项 |
+| `tests/formats.mjs` | 嗅探 / 编码 / 伪装文件 / EPUB 空白 spine 页 / asset 穿越 / 删书清理 | 26 项 |
 | `tests/documents.mjs` | DOCX（标题/列表/表格/图片/元数据）、EPUB（nav/消毒/图片/引用）、MD（代码/表格）、PPTX（页数/尺寸/CSS/HTML） | 41 项 |
+| `tests/pdf-kind.mjs` | PDF 统一固定版式、页段目录、书签大纲、页码映射 | 23 项 |
+| `tests/reading-v2.mjs` | 文字搭配（三字族切换/持久化）、PDF 大纲/页面双视图、CMap 资源加载 | 27 项 |
 | `tests/make-samples.mjs` | 无依赖生成 `sample.docx / .epub / .md / .pptx` | — |
-| 回归 | e2e 93、home 43、nav 24、metadata 38、pdf-kind 18、import-quality 11、layout 13、toc 29 | 全过 |
+| 回归 | e2e 93、home 43、nav 24、metadata 38、import-quality 12、manage 28 | 全过 |
+
+> `tests/layout.mjs` / `tests/toc.mjs` 依赖旧版种子书库（围炉夜话 / 小窗幽记等），
+> 当前书库已不含这些书，未纳入 V2 回归；V2 的 PDF 行为由 `pdf-kind.mjs` 与 `reading-v2.mjs` 覆盖。

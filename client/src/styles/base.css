@@ -1,17 +1,10 @@
+/* 全局兜底：正文的字体链、字号阶梯与主题映射由 styles/typography.css 定义，
+   组件内的 scoped 规则负责具体元素。这里只留最小回退与滚动条。 */
 .article-text {
   font-size: var(--reader-font-size, 18px);
-  line-height: var(--reader-line-height, 1.9);
-  text-align: justify;
-  text-justify: inter-ideograph;
-  letter-spacing: 0.02em;
+  line-height: var(--reader-line-height, 1.8);
+  font-family: var(--reader-font-family, serif);
 }
-
-.article-text p {
-  margin: 0 0 1em;
-  text-indent: 2em;
-}
-
-.article-text p:first-child { text-indent: 0; }
 
 .reader-width {
   max-width: 42em;

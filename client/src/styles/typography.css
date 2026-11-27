@@ -1,0 +1,61 @@
+/* ============================================================================
+   正文文字搭配 V2 — 见 docs/typography.md
+   ----------------------------------------------------------------------------
+   只作用于重排类正文（TXT / MD / EPUB / DOCX）。PDF / PPTX 是固定版式，
+   字形由源文件决定，不读这里的字体链。
+
+   核心：拉丁字体在链首命中西文字形，中文字体随后回退命中汉字，
+   最后以通用族收尾；不打包 Web Font，覆盖 macOS / Windows / Linux 常见字库。
+   ============================================================================ */
+
+:root {
+  /* 四条字体链 */
+  --font-serif:
+    "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia,
+    "Source Han Serif SC", "Noto Serif CJK SC", "Source Han Serif CN",
+    "Songti SC", "STSong", "SimSun", serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
+    "Source Han Sans SC", Inter, sans-serif;
+  --font-kai:
+    "Kaiti SC", "STKaiti", "KaiTi", "LXGW WenKai", "FangSong",
+    "Source Han Serif SC", "Songti SC", serif;
+  --font-mono:
+    ui-monospace, "Cascadia Mono", "JetBrains Mono", "SFMono-Regular",
+    Consolas, "Courier New", monospace;
+
+  /* 当前正文链：随 html[data-font] 切换 */
+  --reader-font-family: var(--font-serif);
+
+  /* 用户设置项的静态回退（store.applySettings 会在 :root 上覆盖） */
+  --reader-font-size: 18px;
+  --reader-line-height: 1.8;
+  --para-gap: 14px;
+  --indent: 2em;
+  --measure: 720px;
+  --pad-x: 46px;
+
+  /* 字号 / 字重 / 字距阶梯 */
+  --reader-font-weight: 400;
+  --reader-letter-spacing: 0.01em;
+  --reader-title-size: 1.55em;
+  --reader-title-weight: 600;
+  --reader-title-tracking: 0.06em;
+  --reader-subhead-size: 1.12em;
+  --reader-quote-size: 0.95em;
+  --reader-list-size: 0.95em;
+  --reader-code-size: 0.84em;
+  --reader-note-size: 0.86em;
+  --reader-caption-size: 0.78em;
+}
+
+html[data-font="sans"] { --reader-font-family: var(--font-sans); }
+html[data-font="kai"]  { --reader-font-family: var(--font-kai); }
+
+/* 深色主题只放宽一点字距、压低标题字重，不改字体链与字号 */
+html[data-theme="yabei"],
+html[data-theme="dark"] {
+  --reader-letter-spacing: 0.015em;
+  --reader-title-weight: 550;
+}

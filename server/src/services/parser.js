@@ -52,27 +52,20 @@ function headOf(text) {
 async function parseBook(buffer, fileName, ctx = {}) {
   const det = await detectFormat(buffer, fileName);
 
-  // PDF 先分类：纯图片/扫描件走原样分页路径，有文字层走三段式重排路径
+  // PDF 一律固定版式：读页数 / Info / 书签大纲，按源页建骨架，
+  // 不再按「有无文字层」抽文本重排（详见 docs/pdf-rendering.md）
   if (det.format === 'pdf') {
     const pdf = await parsePdf(buffer);
-    if (pdf.sourceType === 'pdf-image') {
-      return {
-        format: 'pdf',
-        rendition: 'fixed',
-        chapters: pdf.chapters,
-        toc: pdf.toc,
-        sourceType: 'pdf-image',
-        pageCount: pdf.pageCount,
-        pdfInfo: pdf.info || null,
-        firstPageText: pdf.firstPageText || '',
-        meta: { format: 'pdf', rendition: 'fixed', pageCount: pdf.pageCount },
-      };
-    }
     return {
-      ...finishTextParse(pdf.chapters, 'pdf-text', pdf.pageCount),
       format: 'pdf',
+      rendition: 'fixed',
+      chapters: pdf.chapters,
+      toc: pdf.toc,
+      sourceType: 'pdf',
+      pageCount: pdf.pageCount,
       pdfInfo: pdf.info || null,
       firstPageText: pdf.firstPageText || '',
+      meta: pdf.meta || { format: 'pdf', rendition: 'fixed', pageCount: pdf.pageCount },
     };
   }
 

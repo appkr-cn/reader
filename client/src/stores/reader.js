@@ -3,8 +3,10 @@ import { api } from '../api';
 
 const DEFAULT_SETTINGS = {
   theme: 'eyeCare',
+  // 正文文字搭配 V2：serif 宋体 / sans 黑体 / kai 楷体（见 docs/typography.md）
+  fontFamily: 'serif',
   fontSize: 18,
-  lineHeight: 1.9,
+  lineHeight: 1.8,
   sidebarCollapsed: false,
   // 正文区排版：栏宽 / 左右内边距 / 段距 / 首行缩进 / 对齐 / 版式 / 双页 / 目录开合
   measure: 720,
@@ -303,6 +305,8 @@ export const useReaderStore = defineStore('reader', {
       const s = this.settings;
       const root = document.documentElement;
       root.dataset.theme = s.theme;
+      // 字体链由 typography.css 按 data-font 切换；旧库没有该设置时回落宋体
+      root.dataset.font = ['serif', 'sans', 'kai'].includes(s.fontFamily) ? s.fontFamily : 'serif';
       // 应用外壳明暗跟随阅读主题，但使用独立的 --app-* 令牌（阅读主题颜色保持原样）
       root.dataset.ui = (s.theme === 'yabei' || s.theme === 'dark') ? 'dark' : 'light';
       root.style.setProperty('--reader-font-size', `${s.fontSize}px`);

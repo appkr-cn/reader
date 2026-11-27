@@ -102,17 +102,27 @@ function onImgLoad() {
 
 <style scoped>
 .article-text {
-  font-family: "Source Han Serif SC", "Songti SC", Georgia, serif;
+  font-family: var(--reader-font-family, serif);
   font-size: var(--reader-font-size, 18px);
-  line-height: var(--reader-line-height, 1.9);
+  font-weight: var(--reader-font-weight, 400);
+  line-height: var(--reader-line-height, 1.8);
+  letter-spacing: var(--reader-letter-spacing, 0.01em);
   color: var(--text-main);
   text-align: var(--align, justify);
   text-justify: inter-ideograph;
-  letter-spacing: 0.02em;
+  line-break: strict;
+  overflow-wrap: break-word;
+  font-variant-numeric: tabular-nums;
 }
+/* 标题借无衬线链与正文形成字族对比，是主流阅读器的通用做法 */
 .chapter-title {
-  font-size: 1.5em; font-weight: 500; text-align: center; margin: 0 0 6px;
-  letter-spacing: 0.08em; break-after: avoid;
+  font-family: var(--font-sans, sans-serif);
+  font-size: var(--reader-title-size, 1.55em);
+  font-weight: var(--reader-title-weight, 600);
+  line-height: 1.4;
+  text-align: center; margin: 0 0 6px;
+  letter-spacing: var(--reader-title-tracking, 0.06em);
+  text-indent: 0; break-after: avoid;
 }
 .title-rule { width: 52px; height: 2px; background: var(--accent); opacity: 0.65; margin: 14px auto 30px; }
 .body-para {
@@ -121,8 +131,11 @@ function onImgLoad() {
   text-align: var(--align, justify);
 }
 .body-subhead {
-  font-size: 1.05em; font-weight: 500; text-align: center; text-indent: 0;
-  margin: 26px 0 12px; letter-spacing: 0.05em; break-after: avoid;
+  font-family: var(--font-sans, sans-serif);
+  font-size: var(--reader-subhead-size, 1.12em);
+  font-weight: 600; line-height: 1.5;
+  text-align: center; text-indent: 0;
+  margin: 26px 0 12px; letter-spacing: 0.03em; break-after: avoid;
 }
 .body-subhead.is-title { font-size: 1.2em; margin-top: 34px; }
 
@@ -133,27 +146,34 @@ function onImgLoad() {
   background: var(--bg-paper-edge);
 }
 .body-caption {
-  margin-top: 8px; font-size: 0.78em; color: var(--text-muted); text-indent: 0;
+  margin-top: 8px; font-size: var(--reader-caption-size, 0.78em);
+  line-height: 1.6; letter-spacing: 0.03em;
+  color: var(--text-muted); text-indent: 0;
 }
 .body-quote {
   margin: 16px 0; padding: 2px 16px; border-left: 3px solid var(--accent);
-  color: var(--text-muted); break-inside: avoid;
+  color: var(--text-muted); font-size: var(--reader-quote-size, 0.95em);
+  line-height: 1.75; break-inside: avoid;
 }
 .body-quote :deep(p) { margin: 8px 0; text-indent: 0; }
-.body-list { margin: 10px 0 16px; padding-left: 1.6em; }
-.body-list li { margin: 4px 0; }
+.body-list {
+  margin: 10px 0 16px; padding-left: 1.6em;
+  font-size: var(--reader-list-size, 0.95em); line-height: 1.7;
+}
+.body-list li { margin: 4px 0; text-indent: 0; }
 .body-code {
   margin: 14px 0; padding: 12px 14px; overflow-x: auto;
   background: var(--bg-paper-edge); border-radius: 3px;
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 0.82em; line-height: 1.65; text-align: left;
+  font-family: var(--font-mono, monospace);
+  font-size: var(--reader-code-size, 0.84em); line-height: 1.65;
+  letter-spacing: 0; text-align: left; text-indent: 0;
 }
 .body-code code { white-space: pre; }
 .body-table { margin: 14px 0; overflow-x: auto; }
-.body-table :deep(table) { border-collapse: collapse; width: 100%; font-size: 0.88em; }
+.body-table :deep(table) { border-collapse: collapse; width: 100%; font-size: 0.88em; line-height: 1.7; }
 .body-table :deep(th),
 .body-table :deep(td) { border: 1px solid var(--border); padding: 6px 10px; text-indent: 0; }
-.body-table :deep(th) { background: var(--bg-paper-edge); font-weight: 500; }
+.body-table :deep(th) { background: var(--bg-paper-edge); font-weight: 600; }
 .body-hr { border: 0; border-top: 1px solid var(--border); margin: 26px auto; width: 40%; }
 
 .notes { margin-top: 34px; padding-top: 6px; }
@@ -161,10 +181,14 @@ function onImgLoad() {
   border-left: 3px solid var(--accent); background: var(--bg-paper-edge);
   padding: 11px 15px; margin: 0 0 12px; border-radius: 0 6px 6px 0; break-inside: avoid;
 }
-.note-label { font-size: 0.72em; color: var(--accent); letter-spacing: 2px; margin-bottom: 6px; }
+.note-label {
+  font-family: var(--font-sans, sans-serif);
+  font-size: var(--reader-caption-size, 0.78em); font-weight: 500;
+  color: var(--accent); letter-spacing: 0.09em; margin-bottom: 6px; text-indent: 0;
+}
 .note-text {
-  font-size: 0.86em; color: var(--text-muted); line-height: 1.85;
-  margin: 0 0 5px; text-indent: 2em; text-align: justify;
+  font-size: var(--reader-note-size, 0.86em); color: var(--text-muted); line-height: 1.75;
+  margin: 0 0 5px; text-indent: var(--indent, 2em); text-align: justify;
 }
 .note-text:last-child { margin-bottom: 0; }
 .placeholder, .load-error { color: var(--text-muted); text-indent: 0; }

@@ -1,11 +1,11 @@
 <script setup>
-import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { loadPdfDocument } from '../lib/pdf';
 
 const props = defineProps({
   toc: { type: Array, default: () => [] },
   activeIndex: { type: Number, default: 0 },
-  // text：文本型 PDF / TXT / MD 的章节目录；image：图片型 PDF 的页面缩略图目录
+  // text：重排书章节目录；pdf：固定版式 PDF（大纲 / 页面双视图）；image：旧版纯缩略图
   mode: { type: String, default: 'text' },
   bookId: { type: String, default: '' },
   pageCount: { type: Number, default: 0 },
@@ -19,7 +19,15 @@ let io = null;
 const rendered = new Set();
 
 const NOTE_PREFIX = /^(译文|注释|注解|赏析|释文|今译|讲评|评点|解读|说明|导读|简析)/;
+const PAGE_GROUP_RE = /^第\s*\d+\s*[–-]\s*\d+\s*页$/;
 function isSub(label) { return NOTE_PREFIX.test(String(label || '').trim()); }
+
+// 有真实书签时默认看大纲，只有页段目录时默认看缩略图
+const hasOutline = computed(() =>
+  props.toc.length >= 3 && !props.toc.every(t => PAGE_GROUP_RE.test(String(t.label || '')))
+);
+const tab = ref(hasOutline.value ? 'outline' : 'pages');
+const showOutline = computed(() => props.mode === 'text' || (props.mode === 'pdf' && tab.value === 'outline'));
 
 // 用视口坐标差值滚动，避免 offsetParent 不同导致 offsetTop 计算错误
 function scrollIntoCenter(container, el) {
@@ -33,7 +41,7 @@ function scrollIntoCenter(container, el) {
 
 async function scrollActiveIntoView() {
   await nextTick();
-  if (props.mode === 'image') {
+  if (!showOutline.value) {
     const grid = gridRef.value;
     if (!grid) return;
     const el = grid.querySelector('.page-thumb.active');
@@ -48,7 +56,7 @@ async function scrollActiveIntoView() {
 watch(() => props.activeIndex, scrollActiveIntoView, { immediate: true });
 
 async function loadThumbs() {
-  if (props.mode !== 'image' || !props.bookId || doc) return;
+  if ((props.mode !== 'image' && props.mode !== 'pdf') || !props.bookId || doc) return;
   try {
     doc = await loadPdfDocument(props.bookId);
     observeThumbs();
@@ -65,6 +73,8 @@ function observeThumbs() {
   if (!grid) return;
   if (io) io.disconnect();
   io = new IntersectionObserver((entries) => {
+    // 文档还在加载时先不消费交叉事件，否则会被标记成「已渲染」而永远空白
+    if (!doc) return;
     for (const en of entries) {
       if (!en.isIntersecting) continue;
       const el = en.target;
@@ -100,18 +110,27 @@ async function renderThumb(el, idx) {
 
 watch(() => [props.mode, props.bookId], async () => {
   rendered.clear();
-  if (props.mode !== 'image') {
+  tab.value = hasOutline.value ? 'outline' : 'pages';
+  if (props.mode !== 'image' && props.mode !== 'pdf') {
     doc?.destroy?.();
     doc = null;
     return;
   }
   await nextTick();
+  // loadThumbs 内部会在文档就绪后调用 observeThumbs，这里不能提前观察
   loadThumbs();
   scrollActiveIntoView();
 });
 
+// 大纲 / 页面切换：网格此时才挂载，文档已就绪时补一次懒渲染观察
+watch(tab, async () => {
+  await nextTick();
+  if (!showOutline.value && doc) observeThumbs();
+  scrollActiveIntoView();
+});
+
 onMounted(() => {
-  if (props.mode === 'image') {
+  if (props.mode === 'image' || props.mode === 'pdf') {
     loadThumbs();
     scrollActiveIntoView();
   }
@@ -126,11 +145,16 @@ onBeforeUnmount(() => {
 <template>
   <aside class="toc-sidebar">
     <div class="toc-head">
-      <span>{{ mode === 'image' ? '目录 · 页面缩略图' : '目录 · 章节' }}</span>
+      <span>{{ mode === 'pdf' ? '目录 · PDF' : mode === 'image' ? '目录 · 页面缩略图' : '目录 · 章节' }}</span>
       <button class="toc-close" title="收起目录" @click="emit('close')">×</button>
     </div>
 
-    <div v-if="mode === 'text'" ref="listRef" class="toc-list">
+    <div v-if="mode === 'pdf'" class="toc-tabs" role="tablist" aria-label="PDF 目录视图">
+      <button role="tab" :aria-selected="tab === 'outline'" :class="{ on: tab === 'outline' }" @click="tab = 'outline'">大纲</button>
+      <button role="tab" :aria-selected="tab === 'pages'" :class="{ on: tab === 'pages' }" @click="tab = 'pages'">页面</button>
+    </div>
+
+    <div v-if="showOutline" ref="listRef" class="toc-list">
       <button
         v-for="(t, i) in toc" :key="i"
         class="toc-item" :class="{ active: t.chapterIndex === activeIndex, sub: isSub(t.label) }"
@@ -139,6 +163,7 @@ onBeforeUnmount(() => {
       >
         <span class="toc-num">{{ String(i + 1).padStart(2, '0') }}</span>
         <span class="toc-name">{{ t.label }}</span>
+        <span v-if="mode === 'pdf'" class="toc-page">P{{ t.page || t.chapterIndex + 1 }}</span>
       </button>
       <div v-if="!toc.length" class="toc-empty">本书无可提取的目录结构</div>
     </div>
@@ -157,9 +182,13 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="toc-note">
-      {{ mode === 'image'
-        ? '该 PDF 无可提取的文字大纲，目录按源页生成缩略图；点击跳转对应页。'
-        : '目录来自原书结构，点击跳转；当前章节高亮。' }}
+      {{ mode === 'pdf'
+        ? (tab === 'outline'
+            ? '大纲来自 PDF 自带书签；点击跳到对应源页，可切到「页面」看缩略图。'
+            : '原页渲染，点击缩略图跳到对应源页。')
+        : mode === 'image'
+          ? '该 PDF 无可提取的文字大纲，目录按源页生成缩略图；点击跳转对应页。'
+          : '目录来自原书结构，点击跳转；当前章节高亮。' }}
     </div>
   </aside>
 </template>
@@ -180,6 +209,17 @@ onBeforeUnmount(() => {
   font-size: 15px; line-height: 1; cursor: pointer; padding: 0 4px;
 }
 .toc-close:hover { color: var(--accent); }
+.toc-tabs {
+  flex: 0 0 auto; display: flex; gap: 2px; padding: 8px 10px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.toc-tabs button {
+  flex: 1; border: 0; border-bottom: 1px solid transparent; background: transparent;
+  padding: 5px 6px; color: var(--text-muted); font-size: 11px; letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.toc-tabs button:hover { color: var(--text-main); }
+.toc-tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
 .toc-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
 .toc-item {
   display: flex; align-items: baseline; gap: 8px; width: 100%;
@@ -192,6 +232,11 @@ onBeforeUnmount(() => {
 .toc-item.sub { padding-left: 24px; font-size: 12.5px; }
 .toc-num { flex: 0 0 19px; font-size: 10.5px; opacity: 0.65; font-variant-numeric: tabular-nums; }
 .toc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc-page {
+  flex: 0 0 auto; font-family: var(--app-mono); font-size: 9.5px;
+  color: var(--text-muted); font-variant-numeric: tabular-nums; opacity: 0.8;
+}
+.toc-item.active .toc-page { color: var(--accent); }
 .toc-empty { padding: 18px 8px; font-size: 12px; color: var(--text-muted); text-align: center; }
 .toc-note {
   flex: 0 0 auto; padding: 9px 12px; font-size: 10.5px; line-height: 1.6;

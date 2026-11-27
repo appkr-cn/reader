@@ -10,7 +10,7 @@ import SlidePane from '../components/SlidePane.vue';
 
 const store = useReaderStore();
 const book = computed(() => store.currentBook);
-const isImage = computed(() => store.isImageBook);
+const isFixed = computed(() => store.isImageBook);
 const isSlides = computed(() => store.isSlides);
 
 const layoutOpen = ref(false);
@@ -33,7 +33,7 @@ const pageTotal = computed(() => store.pageTotal);
 
 // 图片型 PDF：一页即一节，页码直接对应源文件页
 const pageLabel = computed(() => {
-  if (isImage.value) {
+  if (isFixed.value) {
     const total = pdfPages.value || book.value?.pageCount || 0;
     return `第 ${store.currentChapter + 1} / ${total || '—'} 页 · 源文件`;
   }
@@ -46,7 +46,7 @@ const pageLabel = computed(() => {
 });
 
 const footLeft = computed(() => {
-  if (isImage.value) {
+  if (isFixed.value) {
     const total = pdfPages.value || book.value?.pageCount || 0;
     return `原文页 · 共 ${total || '—'} 页`;
   }
@@ -69,12 +69,12 @@ const ticks = computed(() => {
 });
 
 function pagePrev() {
-  if (isImage.value || isSlides.value) return store.prevChapter();
+  if (isFixed.value || isSlides.value) return store.prevChapter();
   if (flow.value !== 'paginated') return;
   return store.gotoPage(store.currentPage - (doublePage.value ? 2 : 1));
 }
 function pageNext() {
-  if (isImage.value || isSlides.value) return store.nextChapter();
+  if (isFixed.value || isSlides.value) return store.nextChapter();
   if (flow.value !== 'paginated') return;
   return store.gotoPage(store.currentPage + (doublePage.value ? 2 : 1));
 }
@@ -194,7 +194,7 @@ async function onImport(file) {
           v-if="tocOpen"
           :toc="book?.toc || []"
           :active-index="store.currentChapter"
-          :mode="isImage ? 'image' : 'text'"
+          :mode="isFixed ? 'pdf' : 'text'"
           :book-id="book?.id || ''"
           :page-count="pdfPages || book?.pageCount || 0"
           @select="store.gotoChapter"
@@ -217,7 +217,7 @@ async function onImport(file) {
             </button>
             <div class="book-name" :title="book?.title">{{ book?.title }}</div>
             <span class="spacer" />
-            <div v-if="!isImage && !isSlides" class="seg">
+            <div v-if="!isFixed && !isSlides" class="seg">
               <button :class="{ on: flow === 'paginated' }" @click="setFlow('paginated')">分页</button>
               <button :class="{ on: flow === 'scrolled' }" @click="setFlow('scrolled')">滚动</button>
               <button :class="{ on: doublePage }" :disabled="flow !== 'paginated'" @click="toggleDouble">双页</button>
@@ -227,7 +227,7 @@ async function onImport(file) {
             <button class="tb icon" title="内容管理" @click="openManage">⚙</button>
           </header>
 
-          <section class="stage" :class="{ 'stage-image': isImage, 'stage-slides': isSlides }" @click="onStageClick">
+          <section class="stage" :class="{ 'stage-image': isFixed, 'stage-slides': isSlides }" @click="onStageClick">
             <!-- sheet：整幅书页。纸张铺满舞台，正文栏按 --measure 居中限宽，
                  页眉页脚跟随正文栏宽，不再贴到窗口两端。 -->
             <div class="sheet">
@@ -244,7 +244,7 @@ async function onImport(file) {
                 :slides-url="book?.meta?.slides || ''"
               />
               <PdfPagePane
-                v-else-if="isImage"
+                v-else-if="isFixed"
                 :key="book?.id"
                 :book-id="book.id"
                 :page="store.currentChapter"
@@ -282,14 +282,14 @@ async function onImport(file) {
               <button class="nav-btn ghost" :disabled="store.currentChapter <= 0" @click="store.prevChapter">‹ 上一章</button>
               <button
                 v-if="flow !== 'scrolled'"
-                class="nav-btn" :disabled="isImage ? store.currentChapter <= 0 : store.currentPage <= 0"
+                class="nav-btn" :disabled="isFixed ? store.currentChapter <= 0 : store.currentPage <= 0"
                 @click="pagePrev"
               >‹ 上一页</button>
               <span class="page-indicator">{{ pageLabel }}</span>
               <button
                 v-if="flow !== 'scrolled'"
                 class="nav-btn"
-                :disabled="isImage
+                :disabled="isFixed
                   ? store.currentChapter >= (pdfPages || book?.pageCount || 1) - 1
                   : isSlides
                     ? store.currentChapter >= (chapterTotal || 1) - 1
@@ -306,6 +306,13 @@ async function onImport(file) {
     <!-- 版式浮层 -->
     <div v-if="layoutOpen" class="pop layout-pop">
       <div class="pop-head"><strong>字体与版式</strong><button @click="layoutOpen = false">×</button></div>
+      <div class="set-row"><span>字体</span>
+        <div class="seg font-seg">
+          <button v-for="f in [['serif','宋体'],['sans','黑体'],['kai','楷体']]" :key="f[0]"
+            :class="{ on: store.settings.fontFamily === f[0] }"
+            @click="store.updateSetting('fontFamily', f[0])">{{ f[1] }}</button>
+        </div>
+      </div>
       <div class="set-row"><span>字号</span>
         <input type="range" min="14" max="28" :value="store.settings.fontSize" @input="store.updateSetting('fontSize', Number($event.target.value))">
         <span class="val">{{ store.settings.fontSize }}px</span>
@@ -506,6 +513,11 @@ async function onImport(file) {
 .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .seg button { border: 0; background: transparent; color: var(--text-muted); padding: 4px 10px; font-size: 12px; cursor: pointer; }
 .seg button.on { background: var(--accent-soft); color: var(--accent); }
+.font-seg { flex: 1; }
+.font-seg button { flex: 1; }
+.font-seg button:nth-child(1) { font-family: var(--font-serif, serif); }
+.font-seg button:nth-child(2) { font-family: var(--font-sans, sans-serif); }
+.font-seg button:nth-child(3) { font-family: var(--font-kai, serif); }
 .swatches { display: flex; gap: 8px; }
 .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
 .swatch.on { border-color: var(--accent); }
