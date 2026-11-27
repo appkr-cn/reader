@@ -102,6 +102,27 @@ async function main() {
   check('残缺 EPUB 被明确拒绝', epubRes.status === 422, String(epubRes.status));
   check('残缺 EPUB 说明原因', /EPUB|章节/.test(epubRes.data.error || ''), String(epubRes.data.error));
 
+  // 4b) spine 里夹一页纯 SVG 的空白页（convertHtml 产出 0 个块）：
+  // 以前会因 firstHeading 为 undefined 报 "Cannot read properties of undefined (reading 'text')"
+  const blankEpub = await zipBuffer([
+    ['mimetype', 'application/epub+zip', { compression: 'STORE' }],
+    ['META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'],
+    ['OEBPS/content.opf', `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">blank-0001</dc:identifier><dc:title>空白页电子书</dc:title><dc:language>zh-CN</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="blank" href="blank.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/><itemref idref="blank"/><itemref idref="c2"/></spine></package>`],
+    ['OEBPS/nav.xhtml', '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>目录</title></head><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">第一章 开头</a></li><li><a href="c2.xhtml">第二章 结尾</a></li></ol></nav></body></html>'],
+    ['OEBPS/c1.xhtml', '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>第一章</title></head><body><h1>第一章 开头</h1><p>第一章的正文内容。</p></body></html>'],
+    ['OEBPS/blank.xhtml', '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>空白</title></head><body><div><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg></div></body></html>'],
+    ['OEBPS/c2.xhtml', '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>第二章</title></head><body><h1>第二章 结尾</h1><p>第二章的正文内容。</p></body></html>'],
+  ]);
+  const blankRes = await upload(blankEpub, 'blank-page.epub');
+  check('含空白 spine 页的 EPUB 可导入', blankRes.status === 201, JSON.stringify(blankRes));
+  check('空白页不产生空章节', blankRes.data.chapterCount === 2, String(blankRes.data.chapterCount));
+  check('空白页不污染目录', JSON.stringify(blankRes.data.skeleton?.toc?.map(t => t.label))
+    === JSON.stringify(['第一章 开头', '第二章 结尾']), JSON.stringify(blankRes.data.skeleton?.toc));
+  if (blankRes.data.id) {
+    const bs = await (await fetch(`${API}/books/${blankRes.data.id}/sections/1`)).json();
+    check('目录第二项指向真实正文', (bs.blocks || []).some(b => b.text?.includes('第二章')), JSON.stringify(bs).slice(0, 120));
+  }
+
   // 5) RTF
   const rtf = await upload(Buffer.from('{\\rtf1\\ansi hello}'), 'book.rtf');
   check('RTF 被拒绝并说明', rtf.status === 415 && /RTF/.test(rtf.data.error || ''), JSON.stringify(rtf.data));

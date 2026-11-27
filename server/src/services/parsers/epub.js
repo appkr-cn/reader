@@ -259,6 +259,10 @@ async function parseEpub(buffer, ctx = {}) {
     }
     const kept = blocks.filter(b => !(b.t === 'img' && String(b.src).startsWith('__EPUB_ASSET__')));
 
+    // 空 spine 项（纯 SVG 封面页、图片全部落盘失败）没有任何可读内容，整节跳过：
+    // 既不会在目录里留下空章，也不会让下面的 firstHeading 读成 undefined
+    if (!kept.length) continue;
+
     // 章名优先用原书目录标签；spine 项开头的同名 h1 要摘掉，否则正文里会再出现一次
     const firstHeading = kept.find(b => b.t === 'h');
     const title = labelByHref.get(item.href) || firstHeading?.text || `第 ${i + 1} 节`;

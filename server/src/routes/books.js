@@ -205,6 +205,8 @@ router.post('/import', uploadSingle, async (req, res) => {
       rendition: skeleton.rendition, encoding: meta?.encoding || null, skeleton,
     });
   } catch (err) {
+    // 未预期的解析异常保留堆栈，方便从服务日志定位具体格式与文件
+    console.error('[import]', err);
     if (tmpPath) fs.rmSync(tmpPath, { force: true });
     // 解析中断时已经落盘的图片一并清掉，避免留下无主的 cache/<id>/
     if (createdId) fs.rmSync(path.join(cacheDir, createdId), { recursive: true, force: true });
