@@ -5,7 +5,7 @@ const props = defineProps({
   books: { type: Array, required: true },
   index: { type: Number, default: 0 },
 });
-const emit = defineEmits(['select', 'open']);
+const emit = defineEmits(['select', 'open', 'step']);
 
 const KINDS = ['paper', 'paper', 'stone', 'ink'];
 
@@ -22,6 +22,10 @@ function pad(i) {
 }
 function heightOf(book) {
   return 206 + (hash(book.title) % 21);
+}
+function progressOf(book) {
+  if (!book.chapterCount) return 0;
+  return Math.min(100, Math.round((book.progressChapter || 0) / book.chapterCount * 100));
 }
 
 const current = computed(() => props.books[props.index] || null);
@@ -53,11 +57,46 @@ function styleOf(item) {
 }
 
 function pick(i) {
+  if (swallowClick) return;
   if (i !== props.index) emit('select', i);
   else emit('open', props.books[i]);
 }
-function open(i) {
-  emit('open', props.books[i]);
+
+/* ------------------------------------------------------------ 拖动切换
+   横向拖动超过阈值则翻一本；小幅拖动只吞掉点击，避免误开。 */
+let downX = 0;
+let downY = 0;
+let pointerId = null;
+let dragging = false;
+let swallowClick = false;
+
+function onPointerDown(e) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  pointerId = e.pointerId;
+  downX = e.clientX;
+  downY = e.clientY;
+  dragging = false;
+}
+function onPointerMove(e) {
+  if (pointerId == null || e.pointerId !== pointerId || dragging) return;
+  const dx = e.clientX - downX;
+  const dy = e.clientY - downY;
+  if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) dragging = true;
+}
+function onPointerUp(e) {
+  if (pointerId == null) return;
+  const dx = e.clientX - downX;
+  pointerId = null;
+  if (dragging) {
+    swallowClick = true;
+    setTimeout(() => { swallowClick = false; }, 140);
+    if (Math.abs(dx) > 40) emit('step', dx > 0 ? -1 : 1);
+  }
+  dragging = false;
+}
+function onPointerCancel() {
+  pointerId = null;
+  dragging = false;
 }
 </script>
 
@@ -67,8 +106,14 @@ function open(i) {
     role="listbox"
     aria-roledescription="carousel"
     :aria-label="current ? `书架，当前选中《${current.title}》` : '书架'"
+    @pointerdown="onPointerDown"
+    @pointermove="onPointerMove"
+    @pointerup="onPointerUp"
+    @pointercancel="onPointerCancel"
   >
     <div class="shelf-grid" aria-hidden="true"></div>
+    <span class="shelf-fade left" aria-hidden="true"></span>
+    <span class="shelf-fade right" aria-hidden="true"></span>
 
     <button
       v-for="item in visible"
@@ -76,11 +121,14 @@ function open(i) {
       class="shelf-book"
       :class="[kindOf(item.book), { active: item.off === 0, 'side-left': item.off < 0, 'side-right': item.off > 0 }]"
       :style="styleOf(item)"
+      :title="item.book.title"
       role="option"
       :aria-selected="item.off === 0"
-      :aria-label="`${item.book.title}，第 ${item.i + 1} 本，共 ${books.length} 本`"
+      :aria-label="item.off === 0
+        ? `${item.book.title}，第 ${item.i + 1} 本，共 ${books.length} 本，回车打开`
+        : `${item.book.title}，第 ${item.i + 1} 本，共 ${books.length} 本，点击选中`"
       @click="pick(item.i)"
-      @dblclick="open(item.i)"
+      @keydown.enter.prevent="item.off === 0 && emit('open', item.book)"
     >
       <span class="book-3d">
         <span class="book-spine">
@@ -95,6 +143,7 @@ function open(i) {
           <span class="cover-title">{{ item.book.title }}</span>
           <span class="cover-rule"></span>
           <span class="cover-sub">READING<br />ARCHIVE</span>
+          <span class="cover-open"><span>{{ progressOf(item.book) > 0 ? '继续阅读' : '开始阅读' }}</span><i aria-hidden="true">↗</i></span>
           <span class="cover-mark"></span>
         </span>
 
@@ -118,6 +167,7 @@ function open(i) {
   perspective: 1500px;
   overflow: hidden;
   isolation: isolate;
+  touch-action: pan-y;
 }
 .shelf-grid {
   position: absolute;
@@ -130,6 +180,18 @@ function open(i) {
   pointer-events: none;
 }
 
+/* 两侧渐隐：提示还有书 */
+.shelf-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 62px;
+  z-index: 36;
+  pointer-events: none;
+}
+.shelf-fade.left { left: 0; background: linear-gradient(to right, var(--app-bg), transparent); }
+.shelf-fade.right { right: 0; background: linear-gradient(to left, var(--app-bg), transparent); }
+
 /* ------------------------------------------------------------ 单本书 */
 .shelf-book {
   position: absolute;
@@ -141,6 +203,8 @@ function open(i) {
   border: 0;
   background: transparent;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
   transform-style: preserve-3d;
   transform:
     translateX(-50%)
@@ -306,6 +370,22 @@ function open(i) {
   letter-spacing: 0.12em;
   opacity: 0.5;
 }
+.cover-open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  font-family: var(--app-mono);
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  opacity: 0.55;
+  transition: opacity 0.2s var(--app-ease), transform 0.2s var(--app-ease);
+}
+.cover-open i { font-style: normal; font-size: 11px; }
+.shelf-book.active .book-cover:hover .cover-open { opacity: 1; transform: translateY(-1px); }
 .cover-mark {
   position: absolute;
   right: 10px;
@@ -367,6 +447,11 @@ function open(i) {
     scale(calc(1 - var(--abs, 0) * 0.012));
 }
 .shelf-book:not(.active):hover .book-spine { border-color: var(--app-accent-strong); }
+.shelf-book:focus-visible {
+  outline: 2px solid var(--app-accent-strong);
+  outline-offset: 4px;
+}
+.shelf-book.active:focus-visible { outline-offset: 6px; }
 
 @media (max-width: 1180px) {
   .shelf { padding-left: 20px; padding-right: 20px; gap: 6px; }

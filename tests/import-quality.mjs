@@ -36,7 +36,7 @@ async function main() {
     page.waitForNavigation({ waitUntil: 'networkidle', timeout: 30000 }),
     page.locator('.home-import input[type=file]').setInputFiles(scanPdf),
   ]);
-  await page.waitForFunction(() => document.querySelector('.book-chip')?.textContent.includes('中国历代诗词'),
+  await page.waitForFunction(() => document.querySelector('.cover-card')?.textContent.includes('中国历代诗词'),
     null, { timeout: 15000 });
   const scanBooks = await (await fetch(`${API}/books`)).json();
   check('扫描版 PDF 原样导入', scanBooks.length === 1 && scanBooks[0].sourceType === 'pdf-image',
@@ -45,15 +45,15 @@ async function main() {
   check('扫描版 PDF 有页段目录', Array.isArray(scanBooks[0].toc) && scanBooks[0].toc.length > 0,
     JSON.stringify(scanBooks[0].toc?.length));
 
-  // 2) 中文文件名 TXT 正常导入且名称正确（有书时走顶部导入键）
+  // 2) 中文文件名 TXT 正常导入且名称正确（书架页顶部导入键）
   await Promise.all([
     page.waitForNavigation({ waitUntil: 'networkidle', timeout: 20000 }),
-    page.locator('.import-chip input[type=file]').setInputFiles(cnTxt),
+    page.locator('.home-import input[type=file]').setInputFiles(cnTxt),
   ]);
-  await page.waitForFunction(() => document.querySelector('.book-chip')?.textContent.includes('中文书名'),
+  await page.waitForFunction(() => document.querySelector('.cover-card')?.textContent.includes('中文书名'),
     null, { timeout: 10000 });
-  const chipTexts = await page.locator('.book-chip').allTextContents();
-  check('中文文件名正确显示', chipTexts.some(t => t.includes('中文书名_质量测试')), chipTexts.join(' | '));
+  const coverTexts = await page.locator('.cover-card').allTextContents();
+  check('中文文件名正确显示', coverTexts.some(t => t.includes('中文书名_质量测试')), coverTexts.join(' | '));
 
   const books = await (await fetch(`${API}/books`)).json();
   const txtBook = books.find(b => b.fileName === '中文书名_质量测试.txt');
@@ -71,8 +71,9 @@ async function main() {
     JSON.stringify(sec).slice(0, 100));
 
   // 打开这本书：正文区无摘要层，目录为文本形态
-  await page.locator('.book-chip', { hasText: '中文书名' }).click();
-  await page.waitForTimeout(800);
+  await page.locator('.cover-card', { hasText: '中文书名' }).click();
+  await page.waitForSelector('.reader', { timeout: 8000 });
+  await page.waitForTimeout(600);
   check('阅读界面无摘要层', await page.locator('.summary-head, .summary-body, .summary-pane').count() === 0);
   check('文本型目录为章节形态', (await page.locator('.toc-head').textContent()).includes('章节'));
   check('缩略图目录不出现于文本型', await page.locator('.page-thumb').count() === 0);

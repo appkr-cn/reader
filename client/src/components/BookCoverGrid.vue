@@ -34,6 +34,10 @@ function progressOf(book) {
         <span class="face-title">{{ book.title }}</span>
         <span class="face-foot">READING ARCHIVE</span>
         <span class="face-mark" aria-hidden="true"></span>
+        <span class="face-open" aria-hidden="true">
+          <span>{{ progressOf(book) > 0 ? '继续阅读' : '开始阅读' }}</span>
+          <i>↗</i>
+        </span>
       </span>
       <span class="card-meta">
         <span class="card-title">{{ book.title }}</span>
@@ -75,6 +79,11 @@ function progressOf(book) {
 .cover-card:nth-child(4) { animation-delay: 0.12s; }
 .cover-card:nth-child(5) { animation-delay: 0.16s; }
 .cover-card:nth-child(6) { animation-delay: 0.2s; }
+.cover-card:focus-visible { outline: none; }
+.cover-card:focus-visible .cover-face {
+  outline: 2px solid var(--app-accent-strong);
+  outline-offset: 3px;
+}
 
 .cover-face {
   position: relative;
@@ -141,7 +150,33 @@ function progressOf(book) {
   width: 8px;
   height: 8px;
   background: var(--app-accent);
+  transition: opacity 0.2s var(--app-ease);
 }
+.face-open {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 13px;
+  background: var(--app-accent);
+  color: var(--app-accent-ink);
+  font-family: var(--app-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  opacity: 0;
+  transform: translateY(100%);
+  transition: opacity 0.24s var(--app-ease), transform 0.28s var(--app-ease-out);
+}
+.face-open i { font-style: normal; font-size: 12px; }
+.cover-card:hover .face-open,
+.cover-card:focus-visible .face-open { opacity: 1; transform: translateY(0); }
+.cover-card:hover .face-mark,
+.cover-card:focus-visible .face-mark { opacity: 0; }
 .card-title {
   display: block;
   font-size: 14px;
@@ -180,5 +215,16 @@ function progressOf(book) {
   font-size: 11px;
   letter-spacing: 0.12em;
   color: var(--app-dim);
+}
+
+/* 窄屏收小封面，保持一屏多本，避免单本过大 */
+@media (max-width: 980px) {
+  .cover-grid {
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 18px 14px;
+  }
+  .cover-face { padding: 12px 12px 12px 18px; }
+  .face-title { font-size: 17px; }
+  .card-title { font-size: 13px; }
 }
 </style>

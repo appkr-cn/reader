@@ -9,23 +9,33 @@ const store = useReaderStore();
 
 const fileInput = ref(null);
 const searchInput = ref(null);
-const view = ref('discover');
 const index = ref(0);
 const searchOpen = ref(false);
 const query = ref('');
 const searchIndex = ref(0);
 const meOpen = ref(false);
 
-const books = computed(() =>
-  [...store.books].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
-);
+// 书架页形态由 store 统一管理：默认 grid（宫格），可切 discover（3D 发现）
+const view = computed(() => store.libraryView);
+
+function byNewest(list) {
+  return [...list].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+}
+const allBooks = computed(() => byNewest(store.books));
+const books = computed(() => byNewest(store.visibleBooks));
 const current = computed(() => books.value[index.value] || null);
+
+const activeCategory = computed(() => store.categories.find(c => c.id === store.activeCategoryId));
+const categoryTitle = computed(() => {
+  if (store.activeCategoryId === 1 || !activeCategory.value) return '全部书籍';
+  return activeCategory.value.name;
+});
 
 const categoryCount = computed(() =>
   store.categories.filter(c => c.name !== '全部书籍').length
 );
-const readingCount = computed(() => books.value.filter(b => (b.progressChapter || 0) > 0).length);
-const chapterTotal = computed(() => books.value.reduce((n, b) => n + (b.chapterCount || 0), 0));
+const readingCount = computed(() => allBooks.value.filter(b => (b.progressChapter || 0) > 0).length);
+const chapterTotal = computed(() => allBooks.value.reduce((n, b) => n + (b.chapterCount || 0), 0));
 
 const currentCategory = computed(() => {
   if (!current.value) return '未分类';
@@ -44,10 +54,11 @@ const currentStatus = computed(() => {
   return '尚未开始';
 });
 
+// 搜索始终覆盖全库，不受当前分类限制
 const results = computed(() => {
   const q = query.value.trim().toLowerCase();
-  if (!q) return books.value;
-  return books.value.filter(b => {
+  if (!q) return allBooks.value;
+  return allBooks.value.filter(b => {
     const c = store.categories.find(x => x.id === b.categoryId);
     return [b.title, b.author, c?.name, b.format]
       .filter(Boolean)
@@ -55,6 +66,7 @@ const results = computed(() => {
   });
 });
 
+watch(() => store.activeCategoryId, () => { index.value = 0; });
 watch(books, (list) => {
   if (index.value > list.length - 1) index.value = Math.max(0, list.length - 1);
 });
@@ -75,7 +87,7 @@ async function openBook(book) {
   if (!book) return;
   searchOpen.value = false;
   meOpen.value = false;
-  await store.openFromHome(book.id);
+  await store.openBook(book.id);
 }
 function pickFile() { fileInput.value?.click(); }
 function onFile(e) {
@@ -101,8 +113,9 @@ function openResult() {
   const b = results.value[searchIndex.value];
   if (b) openBook(b);
 }
-function goDiscover() { view.value = 'discover'; meOpen.value = false; }
-function goShelf() { view.value = 'shelf'; meOpen.value = false; }
+function goDiscover() { store.goLibrary('discover'); meOpen.value = false; }
+function goShelf() { store.goLibrary('grid'); meOpen.value = false; }
+function goRoot() { store.browseCategory(1); meOpen.value = false; }
 
 function onKey(e) {
   if (e.key === 'Escape') {
@@ -117,6 +130,11 @@ function onKey(e) {
   if (view.value !== 'discover' || !books.value.length) return;
   if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
   if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+  // 选中态直接回车开书（焦点在按钮上时交给按钮自身处理）
+  if (e.key === 'Enter' && (e.target === document.body || e.target === document.documentElement)) {
+    e.preventDefault();
+    openBook(current.value);
+  }
 }
 
 onMounted(() => window.addEventListener('keydown', onKey));
@@ -128,11 +146,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     <div class="home-fx" aria-hidden="true"></div>
 
     <header class="home-top">
-      <button class="home-chip" title="回到初始页" @click="emit('home')">
+      <button class="home-chip" title="回到全部书籍" @click="goRoot">
         <span class="chip-dot" aria-hidden="true"></span>
         <span class="chip-root">书斋</span>
         <span class="chip-sep" aria-hidden="true">/</span>
-        <span class="chip-cur">初始页</span>
+        <span class="chip-cur">{{ view === 'discover' ? '发现' : categoryTitle }}</span>
       </button>
       <span class="app-label top-label">READING / ARCHIVE</span>
       <span class="top-spacer"></span>
@@ -157,22 +175,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
     <div class="home-scroll">
       <div class="home-inner">
-        <!-- 空书库 -->
+        <!-- 空书架 / 空分类 -->
         <div v-if="!books.length" class="empty">
           <div class="empty-mark" aria-hidden="true">
             <span></span><span></span><span></span><span></span><span></span>
           </div>
-          <p class="app-label">NO.000 / EMPTY ARCHIVE</p>
-          <h1 class="empty-title">书架还是空的</h1>
-          <p class="empty-desc">
+          <p class="app-label">{{ allBooks.length ? 'EMPTY SHELF / 空分类' : 'NO.000 / EMPTY ARCHIVE' }}</p>
+          <h1 class="empty-title">{{ allBooks.length ? '这个分类还没有书' : '书架还是空的' }}</h1>
+          <p v-if="allBooks.length" class="empty-desc">
+            「{{ categoryTitle }}」里还没有内容。可以导入新书，或先回到全部书籍。
+          </p>
+          <p v-else class="empty-desc">
             导入 PDF、Markdown 或 TXT。文本型 PDF 会自动生成目录与章节，<br />
             图片型 PDF 按原页阅读并用缩略图做目录。
           </p>
           <button class="empty-cta app-cut" @click="pickFile">
-            导入第一本书
+            导入到「{{ categoryTitle }}」
             <span aria-hidden="true">↗</span>
           </button>
-          <p class="empty-note">支持 .pdf / .md / .markdown / .txt，单文件不超过 80 MB</p>
+          <button v-if="allBooks.length" class="empty-link" @click="goRoot">查看全部书籍</button>
+          <p v-else class="empty-note">支持 .pdf / .md / .markdown / .txt，单文件不超过 80 MB</p>
         </div>
 
         <!-- 目录 -->
@@ -184,29 +206,33 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
             <div class="view-switch" role="tablist" aria-label="视图">
               <button
                 role="tab"
+                :aria-selected="view === 'grid'"
+                :class="{ on: view === 'grid' }"
+                @click="goShelf"
+              >书架</button>
+              <button
+                role="tab"
                 :aria-selected="view === 'discover'"
                 :class="{ on: view === 'discover' }"
                 @click="goDiscover"
               >发现</button>
-              <button
-                role="tab"
-                :aria-selected="view === 'shelf'"
-                :class="{ on: view === 'shelf' }"
-                @click="goShelf"
-              >书架</button>
             </div>
           </header>
 
           <div class="sec-title-row">
-            <h2 class="sec-title">最近更新</h2>
+            <h2 class="sec-title">{{ view === 'discover' ? '最近更新' : categoryTitle }}</h2>
             <span class="sec-count">{{ pad3(books.length) }} 本</span>
+            <span v-if="view === 'grid'" class="sec-tip">点击封面进入阅读</span>
           </div>
 
-          <template v-if="view === 'discover'">
+          <BookCoverGrid v-if="view === 'grid'" :books="books" @open="openBook" />
+
+          <template v-else>
             <BookShelf3D
               :books="books"
               :index="index"
               @select="select"
+              @step="step"
               @open="openBook"
             />
 
@@ -230,7 +256,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                 </div>
               </div>
               <button class="open-btn app-cut" @click="openBook(current)">
-                <span>开始阅读</span>
+                <span>{{ currentProgress > 0 ? '继续阅读' : '开始阅读' }}</span>
                 <span class="open-arrow" aria-hidden="true">↗</span>
               </button>
             </div>
@@ -243,6 +269,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                 <span>{{ pad(books.length) }}</span>
               </span>
               <button class="step-btn" aria-label="下一本" @click="step(1)">›</button>
+              <span class="ctrl-hint">拖动 / ← → 切换 · 回车开卷</span>
             </div>
 
             <div class="end-mark" aria-hidden="true">
@@ -250,10 +277,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
             </div>
           </template>
 
-          <BookCoverGrid v-else :books="books" @open="openBook" />
-
           <footer class="home-stats">
-            <div class="stat"><span class="stat-num">{{ pad3(books.length) }}</span><span class="app-label">本藏书</span></div>
+            <div class="stat"><span class="stat-num">{{ pad3(allBooks.length) }}</span><span class="app-label">本藏书</span></div>
             <div class="stat"><span class="stat-num">{{ pad(categoryCount) }}</span><span class="app-label">个分类</span></div>
             <div class="stat"><span class="stat-num">{{ pad(readingCount) }}</span><span class="app-label">本在读</span></div>
             <div class="stat"><span class="stat-num">{{ pad3(chapterTotal) }}</span><span class="app-label">个章节</span></div>
@@ -263,18 +288,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       </div>
     </div>
 
-    <nav class="dock" aria-label="首页入口">
-      <button :class="{ on: view === 'discover' && !meOpen }" @click="goDiscover">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3.5 10.5 12 3.5l8.5 7v9a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z" />
-        </svg>
-        <span>发现</span>
-      </button>
-      <button :class="{ on: view === 'shelf' && !meOpen }" @click="goShelf">
+    <nav class="dock" aria-label="书架入口">
+      <button :class="{ on: view === 'grid' && !meOpen }" @click="goShelf">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 4.5h4v15H4zM9.5 4.5h4v15h-4zM15 4.5h5v15h-5z" />
         </svg>
         <span>书架</span>
+      </button>
+      <button :class="{ on: view === 'discover' && !meOpen }" @click="goDiscover">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M15.5 8.5l-2 5-5 2 2-5z" />
+        </svg>
+        <span>发现</span>
       </button>
       <button @click="pickFile">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -358,7 +384,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           </header>
           <h3 class="me-title">书斋 · 本地档案</h3>
           <div class="me-stats">
-            <div><strong>{{ pad3(books.length) }}</strong><span>藏书</span></div>
+            <div><strong>{{ pad3(allBooks.length) }}</strong><span>藏书</span></div>
             <div><strong>{{ pad(categoryCount) }}</strong><span>分类</span></div>
             <div><strong>{{ pad(readingCount) }}</strong><span>在读</span></div>
             <div><strong>{{ pad3(chapterTotal) }}</strong><span>章节</span></div>
@@ -508,7 +534,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 }
 .home-inner {
   width: 100%;
-  max-width: 1120px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 30px 44px 28px;
 }
@@ -541,13 +567,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   cursor: pointer;
   border-bottom: 1px solid transparent;
 }
+.view-switch button:hover { color: var(--app-muted); }
 .view-switch button.on { color: var(--app-ink); border-bottom-color: var(--app-accent-strong); }
 
 .sec-title-row {
   display: flex;
   align-items: baseline;
   gap: 14px;
-  margin: 10px 0 4px;
+  margin: 10px 0 18px;
 }
 .sec-title {
   margin: 0;
@@ -560,6 +587,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   font-family: var(--app-mono);
   font-size: 10px;
   letter-spacing: 0.12em;
+  color: var(--app-dim);
+}
+.sec-tip {
+  margin-left: auto;
+  font-family: var(--app-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
   color: var(--app-dim);
 }
 
@@ -670,6 +704,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 }
 .ctrl-count strong { color: var(--app-ink); font-weight: 600; }
 .ctrl-count em { font-style: normal; opacity: 0.5; }
+.ctrl-hint {
+  position: absolute;
+  right: 0;
+  font-family: var(--app-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  color: var(--app-dim);
+}
+.carousel-ctrl { position: relative; }
 
 .end-mark {
   display: flex;
@@ -773,6 +816,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   cursor: pointer;
 }
 .empty-cta:hover { opacity: 0.86; }
+.empty-link {
+  margin-top: 14px;
+  border: 0;
+  border-bottom: 1px solid var(--app-line-strong);
+  background: transparent;
+  color: var(--app-muted);
+  font-family: var(--app-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  padding: 2px 0;
+  cursor: pointer;
+}
+.empty-link:hover { color: var(--app-ink); border-bottom-color: var(--app-ink); }
 .empty-note {
   margin: 18px 0 0;
   font-family: var(--app-mono);
@@ -1064,12 +1120,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 @media (max-width: 1180px) {
   .home-inner { padding: 26px 28px; }
   .info-title { font-size: 24px; }
+  .ctrl-hint { display: none; }
 }
 @media (max-width: 900px) {
   .home-top { padding: 0 16px; gap: 10px; }
   .top-label { display: none; }
   .home-inner { padding: 22px 18px; }
   .sec-title { font-size: 23px; }
+  .sec-tip { display: none; }
   .book-info { flex-direction: column; align-items: stretch; gap: 16px; }
   .open-btn { justify-content: center; }
   .home-stats { gap: 20px; flex-wrap: wrap; }

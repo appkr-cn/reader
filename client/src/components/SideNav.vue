@@ -5,7 +5,7 @@ const props = defineProps({
   categories: { type: Array, required: true },
   activeId: { type: [Number, String], default: 1 },
   collapsed: { type: Boolean, default: false },
-  homeActive: { type: Boolean, default: false },
+  discoverActive: { type: Boolean, default: false },
 });
 const emit = defineEmits(['select', 'home', 'toggle', 'add', 'reorder']);
 
@@ -64,25 +64,26 @@ function move(index, delta) {
 
     <nav class="cat-list">
       <button
-        class="cat-item home-item"
-        :class="{ active: homeActive, 'icon-mode': collapsed }"
-        title="初始页"
+        class="cat-item discover-item"
+        :class="{ active: discoverActive, 'icon-mode': collapsed }"
+        title="发现（3D 书架）"
         @click="emit('home')"
       >
         <span v-if="!collapsed" class="cat-no">00</span>
-        <span v-if="!collapsed" class="cat-name">初始页</span>
+        <span v-if="!collapsed" class="cat-name">发现</span>
         <span v-else class="cat-icon-wrap">
           <svg class="cat-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" />
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="M15.5 8.5l-2 5-5 2 2-5z" />
           </svg>
-          <span class="cat-popover">初始页</span>
+          <span class="cat-popover">发现</span>
         </span>
       </button>
       <button
         v-for="(cat, i) in categories"
         :key="cat.id"
         class="cat-item"
-        :class="{ active: cat.id === activeId && !homeActive, 'icon-mode': collapsed }"
+        :class="{ active: cat.id === activeId && !discoverActive, 'icon-mode': collapsed }"
         :title="cat.name"
         @click="emit('select', cat.id)"
       >
@@ -267,14 +268,14 @@ function move(index, delta) {
 }
 .cat-item.active .cat-no { color: var(--app-accent-strong); }
 .cat-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-item {
+.discover-item {
   margin-bottom: 7px;
   padding-bottom: 11px;
   border-bottom: 1px solid var(--app-line);
   border-radius: 2px 2px 0 0;
   font-weight: 600;
 }
-.home-item.active { border-bottom-color: var(--app-line); }
+.discover-item.active { border-bottom-color: var(--app-line); }
 .cat-move {
   display: flex;
   gap: 2px;

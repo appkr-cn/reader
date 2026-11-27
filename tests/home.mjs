@@ -1,4 +1,4 @@
-// 首页（3D 书架 / 搜索 / 书架网格 / 概览）交互回归
+// 书架流程回归：默认宫格 / 点封面阅读 / 返回书架 / 3D 交互 / 搜索 / 概览
 import { chromium } from 'playwright-core';
 
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
@@ -20,7 +20,7 @@ async function ensureBooks() {
   const titles = ['首页测试 甲', '首页测试 乙', '首页测试 丙'];
   for (const title of titles) {
     const form = new FormData();
-    const text = `第一章 开始\n${title} 的第一段正文，用于首页交互测试。\n\n第二章 结束\n${title} 的第二段正文。\n`;
+    const text = `第一章 开始\n${title} 的第一段正文，用于书架交互测试。\n\n第二章 结束\n${title} 的第二段正文。\n`;
     form.append('file', new Blob([text], { type: 'text/plain' }), `${title}.txt`);
     form.append('title', title);
     const res = await fetch(`${API}/books/import`, { method: 'POST', body: form });
@@ -37,31 +37,78 @@ async function main() {
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
+  // 1) 默认落在书架宫格
   await page.goto(BASE, { waitUntil: 'networkidle' });
-  await page.waitForTimeout(600);
-  await page.locator('.home-item').click();
-  await page.waitForSelector('.catalog', { timeout: 8000 });
+  await page.waitForSelector('.cover-card', { timeout: 8000 });
+  check('打开即书架宫格', await page.locator('.cover-card').count() >= 3 && await page.locator('.reader').count() === 0);
+  check('顶部无横向书单', await page.locator('.book-chip').count() === 0);
+  check('书架面包屑存在', await page.locator('.home-top .home-chip').count() === 1);
+  check('书架页导入入口存在', await page.locator('.home-import').count() === 1);
+  check('宫格封面带阅读入口提示', await page.locator('.cover-card .face-open').count() >= 3);
 
-  check('初始页品牌入口存在', await page.locator('.home-top .home-chip').count() === 1);
-  check('首页导入入口存在', await page.locator('.home-import').count() === 1);
+  // 2) 点封面 → 阅读 → 返回书架
+  const gridTitle = (await page.locator('.cover-card .card-title').first().textContent()).trim();
+  await page.locator('.cover-card').first().click();
+  await page.waitForSelector('.reader', { timeout: 8000 });
+  await page.waitForFunction(() =>
+    !!document.querySelector('.chapter-title') || !!document.querySelector('.pdf-stage'),
+    null, { timeout: 8000 });
+  check('点封面进入阅读', (await page.locator('.book-name').textContent()).trim() === gridTitle,
+    `${gridTitle} / ${await page.locator('.book-name').textContent()}`);
+  check('阅读页无书单条', await page.locator('.book-chip').count() === 0);
+  await page.locator('.topbar .tb.back').click();
+  await page.waitForSelector('.cover-card', { timeout: 8000 });
+  check('返回书架宫格', await page.locator('.cover-card').count() >= 3 && await page.locator('.reader').count() === 0);
+
+  // 3) 发现页：3D 书架
+  await page.locator('.dock button', { hasText: '发现' }).click();
+  await page.waitForSelector('.shelf-book', { timeout: 8000 });
   check('3D 书架渲染', await page.locator('.shelf-book').count() >= 3);
   check('书架有一本居中选中', await page.locator('.shelf-book.active').count() === 1);
+  check('选中封面显示开卷提示', (await page.locator('.shelf-book.active .cover-open').textContent()).includes('阅读'));
 
   const counterBefore = (await page.locator('.ctrl-count').textContent()).replace(/\s+/g, ' ');
   const titleBefore = await page.locator('.info-title').textContent();
   await page.locator('.step-btn').nth(1).click();
   await page.waitForTimeout(700);
   const counterAfter = (await page.locator('.ctrl-count').textContent()).replace(/\s+/g, ' ');
-  const titleAfter = await page.locator('.info-title').textContent();
+  const titleAfter = (await page.locator('.info-title').textContent());
   check('轮播下一本计数推进', counterBefore !== counterAfter, `${counterBefore} -> ${counterAfter}`);
   check('轮播下一本信息联动', titleBefore !== titleAfter, `${titleBefore} -> ${titleAfter}`);
 
-  // 键盘切换
+  // 方向键
   await page.keyboard.press('ArrowRight');
-  await page.waitForTimeout(600);
-  check('方向键切换书籍', (await page.locator('.info-title').textContent()) !== titleAfter);
+  await page.waitForTimeout(650);
+  const titleAfterKey = await page.locator('.info-title').textContent();
+  check('方向键切换书籍', titleAfterKey !== titleAfter);
 
-  // 搜索：→ 输入 → Enter
+  // 拖动切换
+  const shelfBox = await page.locator('.shelf').boundingBox();
+  const cy = shelfBox.y + shelfBox.height * 0.55;
+  await page.mouse.move(shelfBox.x + shelfBox.width / 2, cy);
+  await page.mouse.down();
+  await page.mouse.move(shelfBox.x + shelfBox.width / 2 - 150, cy, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+  const titleAfterDrag = await page.locator('.info-title').textContent();
+  check('拖动切换书籍', titleAfterDrag !== titleAfterKey, `${titleAfterKey} -> ${titleAfterDrag}`);
+  check('拖动不会误开书籍', await page.locator('.reader').count() === 0);
+
+  // 回车开卷
+  await page.evaluate(() => document.activeElement?.blur());
+  const titleBeforeEnter = (await page.locator('.info-title').textContent()).trim();
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.reader', { timeout: 8000 });
+  check('回车打开选中书籍', (await page.locator('.book-name').textContent()).trim() === titleBeforeEnter);
+
+  // 4) 阅读中点击分类 → 回到宫格
+  await page.locator('.cat-item').nth(1).click();
+  await page.waitForSelector('.cover-card', { timeout: 8000 });
+  check('阅读中点分类回到宫格', await page.locator('.cover-card').count() >= 3 && await page.locator('.reader').count() === 0);
+
+  // 5) 搜索：/ → 输入 → Enter
+  await page.locator('.dock button', { hasText: '发现' }).click();
+  await page.waitForSelector('.shelf-book');
   const targetTitle = (await page.locator('.info-title').textContent()).trim();
   await page.locator('.home-top .icon-btn').click();
   await page.waitForSelector('.search-panel');
@@ -73,23 +120,11 @@ async function main() {
   await page.waitForFunction(() =>
     !!document.querySelector('.chapter-title') || !!document.querySelector('.pdf-stage'),
     null, { timeout: 8000 });
-  check('搜索回车打开书籍', await page.locator('.chapter-title, .pdf-stage').count() >= 1);
-  await page.waitForFunction(() => !!document.querySelector('.book-chip.active'), null, { timeout: 8000 });
-  check('打开书籍后顶部索引出现', await page.locator('.book-chip.active').count() === 1);
+  check('搜索回车打开书籍', (await page.locator('.book-name').textContent()).trim() === targetTitle);
 
-  // 回到首页 → 书架网格
-  await page.locator('.home-chip').click();
-  await page.waitForSelector('.catalog');
-  await page.locator('.dock button', { hasText: '书架' }).click();
-  await page.waitForTimeout(500);
-  check('书架网格渲染', await page.locator('.cover-card').count() >= 3);
-  await page.locator('.cover-card').first().click();
-  await page.waitForSelector('.reader', { timeout: 8000 });
-  check('网格点击打开书籍', await page.locator('.chapter-title').count() === 1);
-
-  // 概览与主题
-  await page.locator('.home-chip').click();
-  await page.waitForSelector('.catalog');
+  // 6) 概览与主题
+  await page.locator('.topbar .tb.back').click();
+  await page.waitForSelector('.cover-card');
   await page.locator('.dock button', { hasText: '我的' }).click();
   await page.waitForSelector('.me-panel');
   check('概览面板统计', await page.locator('.me-stats div').count() === 4);
@@ -101,7 +136,7 @@ async function main() {
   await page.waitForTimeout(300);
   await page.locator('.me-head .esc-btn').click();
 
-  // 斜杠搜索 / Esc
+  // 7) 斜杠搜索 / Esc
   await page.keyboard.press('/');
   await page.waitForSelector('.search-panel');
   check('斜杠打开搜索', await page.locator('.search-panel').count() === 1);
@@ -109,7 +144,7 @@ async function main() {
   await page.waitForTimeout(300);
   check('Esc 关闭搜索', await page.locator('.search-panel').count() === 0);
 
-  check('首页交互全程无控制台错误', errors.length === 0, errors.join(' | '));
+  check('书架交互全程无控制台错误', errors.length === 0, errors.join(' | '));
 
   await browser.close();
   console.log(`\n结果: ${pass} 通过, ${fail} 失败`);

@@ -21,6 +21,11 @@ export const useReaderStore = defineStore('reader', {
   state: () => ({
     categories: [],
     books: [],
+    // 页面：library（书架宫格 / 发现） | reader（阅读）
+    pane: 'library',
+    // 书架页的两个形态：书架宫格 / 发现（3D 书架）
+    libraryView: 'grid',
+    _activeCategory: 1,
     currentBook: null,
     currentChapter: 0,
     currentPage: 0,
@@ -42,10 +47,9 @@ export const useReaderStore = defineStore('reader', {
       if (!id || id === 1) return state.books;
       return state.books.filter((b) => b.categoryId === id);
     },
-    // 初始页：显式选择「初始页」或当前分类没有书籍时展示
-    homeActive() {
-      if (this._activeCategory === 'home') return true;
-      return this.visibleBooks.length === 0;
+    // 书架页（宫格 / 发现）是否展示
+    libraryActive() {
+      return this.pane === 'library';
     },
     chapters() {
       return this.currentBook?.chapters || [];
@@ -88,31 +92,36 @@ export const useReaderStore = defineStore('reader', {
         this.books = books;
         this.settings = { ...DEFAULT_SETTINGS, ...settings };
         this.applySettings();
-        if (books.length) await this.openBook(books[0].id);
+        // 默认落在书架宫格：不再自动打开第一本书
+        if (!books.length) {
+          this.pane = 'library';
+          this.currentBook = null;
+        } else if (!this.currentBook) {
+          this.pane = 'library';
+          this.libraryView = 'grid';
+        }
       } finally {
         this.loading = false;
       }
     },
 
-    setCategory(id) {
+    // 左侧分类：进入该分类的书架宫格（不直接开书）
+    browseCategory(id) {
       this._activeCategory = id;
-      if (!this.homeActive && !this.currentBook && this.visibleBooks.length) {
-        this.openBook(this.visibleBooks[0].id);
-      }
+      this.pane = 'library';
+      this.libraryView = 'grid';
     },
 
-    // 回到初始页：不进入任何书籍，直接展示居中导入入口
-    goHome() {
-      this._activeCategory = 'home';
-      this.currentBook = null;
-      this.currentChapter = 0;
-      this.currentPage = 0;
-      this.pageTotal = 1;
+    // 进入书架页：'grid' 书架宫格 / 'discover' 3D 发现
+    goLibrary(view = 'grid') {
+      this.pane = 'library';
+      this.libraryView = view === 'discover' ? 'discover' : 'grid';
     },
 
     async openBook(id) {
       const book = await api.books.get(id);
       this.currentBook = book;
+      this.pane = 'reader';
       const lastIndex = Math.max((book.chapters?.length || 1) - 1, 0);
       this.currentChapter = Math.min(book.progressChapter || 0, lastIndex);
       this.currentPage = 0;
@@ -120,12 +129,6 @@ export const useReaderStore = defineStore('reader', {
       await this.loadSection(this.currentChapter);
       // 恢复到上次读到的页：页数要到正文渲染后才知道，这里先记下，由正文组件夹紧
       this.restorePage = Math.max(0, book.progressOffset || 0);
-    },
-
-    // 从首页书架打开书籍：先退出初始页模式，避免空分类继续停留首页
-    async openFromHome(id) {
-      if (this.homeActive) this._activeCategory = 1;
-      return this.openBook(id);
     },
 
     // 按需加载单节正文，成功/失败都写缓存，避免反复请求
@@ -222,6 +225,8 @@ export const useReaderStore = defineStore('reader', {
         this.currentChapter = 0;
       }
       await this.init();
+      // 删除后回到书架宫格，避免停在空阅读页
+      this.goLibrary('grid');
     },
 
     async renameBook(id, title) {

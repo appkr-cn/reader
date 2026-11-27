@@ -2,7 +2,6 @@
 import { ref, computed, onMounted } from 'vue';
 import { useReaderStore } from '../stores/reader';
 import SideNav from '../components/SideNav.vue';
-import BookStrip from '../components/BookStrip.vue';
 import HomePane from '../components/HomePane.vue';
 import TocSidebar from '../components/TocSidebar.vue';
 import ReadingSurface from '../components/ReadingSurface.vue';
@@ -123,8 +122,8 @@ async function doRemoveCategory() {
 
 onMounted(async () => {
   await store.init();
-  // 便于直接分享首页：/?view=home
-  if (new URLSearchParams(window.location.search).get('view') === 'home') store.goHome();
+  // 便于直接分享发现页：/?view=home；默认进入书架宫格
+  if (new URLSearchParams(window.location.search).get('view') === 'home') store.goLibrary('discover');
 });
 
 async function onImport(file) {
@@ -145,30 +144,25 @@ async function onImport(file) {
       :categories="store.categories"
       :active-id="store.activeCategoryId"
       :collapsed="!!store.settings.sidebarCollapsed"
-      :home-active="store.homeActive"
-      @select="store.setCategory"
-      @home="store.goHome"
+      :discover-active="store.libraryActive && store.libraryView === 'discover'"
+      @select="store.browseCategory"
+      @home="store.goLibrary('discover')"
       @toggle="store.updateSetting('sidebarCollapsed', !store.settings.sidebarCollapsed)"
       @add="store.addCategory"
       @reorder="store.reorderCategories"
     />
 
     <main class="main">
-      <BookStrip
-        v-if="!store.homeActive"
-        :books="store.visibleBooks"
-        :active-id="book?.id || ''"
-        :home-active="store.homeActive"
-        @select="store.openBook"
-        @home="store.goHome"
-        @import="onImport"
-      />
-
-      <HomePane v-if="store.homeActive" @import="onImport" @home="store.goHome" />
+      <HomePane v-if="store.libraryActive" @import="onImport" @home="store.goLibrary('grid')" />
 
       <section v-else class="reader" :class="{ 'chrome-hidden': chromeHidden }">
         <header class="topbar">
-          <button class="tb icon" :class="{ on: tocOpen }" title="目录" @click="toggleToc">☰</button>
+          <button class="tb icon back" title="返回书架" aria-label="返回书架" @click="store.goLibrary('grid')">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 4.5h6v6H4zM14 4.5h6v6h-6zM4 13.5h6v6H4zM14 13.5h6v6h-6z" />
+            </svg>
+          </button>
+          <button class="tb icon toc-btn" :class="{ on: tocOpen }" title="目录" @click="toggleToc">☰</button>
           <div class="book-name" :title="book?.title">{{ book?.title }}</div>
           <span class="spacer" />
           <div v-if="!isImage" class="seg">
@@ -367,6 +361,8 @@ async function onImport(file) {
 .tb:hover { border-color: var(--accent); color: var(--accent); }
 .tb.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .tb.icon { width: 30px; padding: 4px 0; text-align: center; }
+.tb svg { width: 13px; height: 13px; fill: currentColor; vertical-align: -1px; }
+.tb.back { margin-right: 2px; }
 .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .seg button {
   border: 0; background: transparent; color: var(--text-muted);
