@@ -150,7 +150,7 @@ onMounted(async () => {
   document.addEventListener('pointerleave', onWindowPointerLeave);
   await store.init();
   // 便于直接分享发现页：/?view=home；主页默认就是发现版面
-  if (new URLSearchParams(window.location.search).get('view') === 'home') store.goLibrary('discover');
+  if (new URLSearchParams(window.location.search).get('view') === 'home') store.goHome();
 });
 
 onBeforeUnmount(() => {
@@ -176,9 +176,9 @@ async function onImport(file) {
       :categories="store.categories"
       :active-id="store.activeCategoryId"
       :collapsed="!!store.settings.sidebarCollapsed"
-      :discover-active="store.libraryActive && store.libraryView === 'discover'"
+      :discover-active="store.libraryActive && store.homeNav"
       @select="store.browseCategory"
-      @home="store.goLibrary('discover')"
+      @home="store.goHome()"
       @toggle="store.updateSetting('sidebarCollapsed', !store.settings.sidebarCollapsed)"
       @add="store.addCategory"
       @reorder="store.reorderCategories"
@@ -187,7 +187,7 @@ async function onImport(file) {
     />
 
     <main class="main">
-      <HomePane v-if="store.libraryActive" @import="onImport" @home="store.goLibrary('discover')" />
+      <HomePane v-if="store.libraryActive" @import="onImport" @home="store.goHome()" />
 
       <section v-else class="reader" :class="{ 'chrome-hidden': chromeDim }">
         <TocSidebar
@@ -203,7 +203,7 @@ async function onImport(file) {
 
         <div class="reader-main">
           <header class="topbar">
-            <button class="tb icon back" title="返回发现主页" aria-label="返回发现主页" @click="store.goLibrary('discover')">
+            <button class="tb icon back" title="返回发现主页" aria-label="返回发现主页" @click="store.goHome()">
               <svg class="iso" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M19 12H6M12 6l-6 6 6 6" />
               </svg>

@@ -25,8 +25,10 @@ export const useReaderStore = defineStore('reader', {
     books: [],
     // 页面：library（书架宫格 / 发现） | reader（阅读）
     pane: 'library',
-    // 书架页的两个形态：书架宫格 / 发现（3D 书架）
+    // 书架页的两个形态：书架宫格 / 发现（3D 书架）——纯展示，不决定导航归属
     libraryView: 'discover',
+    // 导航归属：true = 发现主页（#0 发现），false = 某个分类页。与 libraryView 完全解耦
+    homeNav: true,
     _activeCategory: 1,
     currentBook: null,
     currentChapter: 0,
@@ -109,8 +111,13 @@ export const useReaderStore = defineStore('reader', {
         if (!books.length) {
           this.pane = 'library';
           this.currentBook = null;
+          this.homeNav = true;
+          this._activeCategory = 1;
+          this.libraryView = 'discover';
         } else if (!this.currentBook) {
           this.pane = 'library';
+          this.homeNav = true;
+          this._activeCategory = 1;
           this.libraryView = 'discover';
         }
       } finally {
@@ -122,20 +129,28 @@ export const useReaderStore = defineStore('reader', {
     browseCategory(id) {
       this._activeCategory = id;
       this.pane = 'library';
+      this.homeNav = false;
       this.libraryView = 'grid';
     },
 
     // 回到主页：发现版面 + 全部书籍（面包屑「书斋 / 发现」的根）
     goHome() {
       this.pane = 'library';
+      this.homeNav = true;
       this.libraryView = 'discover';
       this._activeCategory = 1;
     },
 
-    // 进入书架页：'grid' 书架宫格 / 'discover' 3D 发现
-    goLibrary(view = 'discover') {
+    // 纯形态切换：只改「当前导航页里书怎么摆」（宫格 / 书脊）。
+    // 绝不触碰 homeNav / _activeCategory，所以左侧高亮、面包屑、栏目标题都不会跳页。
+    setView(view = 'discover') {
       this.pane = 'library';
       this.libraryView = view === 'discover' ? 'discover' : 'grid';
+    },
+
+    // 兼容旧调用：语义已收敛为纯形态切换；真正「回主页」请显式用 goHome()
+    goLibrary(view = 'discover') {
+      this.setView(view);
     },
 
     async openBook(id) {
@@ -248,7 +263,7 @@ export const useReaderStore = defineStore('reader', {
       }
       await this.init();
       // 删除后回到发现主页，避免停在空阅读页
-      this.goLibrary('discover');
+      this.goHome();
     },
 
     async renameBook(id, title) {

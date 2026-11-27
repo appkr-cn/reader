@@ -134,8 +134,9 @@ function openResult() {
   const b = results.value[searchIndex.value];
   if (b) openBook(b);
 }
-function goDiscover() { store.goLibrary('discover'); meOpen.value = false; }
-function goShelf() { store.goLibrary('grid'); meOpen.value = false; }
+// 形态切换只在当前导航页内部完成，不改变导航归属
+function goDiscover() { store.setView('discover'); meOpen.value = false; }
+function goShelf() { store.setView('grid'); meOpen.value = false; }
 function goRoot() { store.browseCategory(1); meOpen.value = false; }
 
 // ---------------------------------------------------------- 批量管理
@@ -202,8 +203,8 @@ async function doDelete() {
   }
 }
 
-// 切分类 / 切视图 / 退出管理态时清空勾选，避免误删看不见的书
-watch(() => store.activeCategoryId, () => { selected.value = []; });
+// 切分类 / 切导航归属 / 切视图 / 退出管理态时清空勾选，避免误删看不见的书
+watch(() => `${store.activeCategoryId}|${store.homeNav}`, () => { selected.value = []; });
 watch(view, () => { selected.value = []; manage.value = false; confirmOpen.value = false; });
 
 function onKey(e) {
@@ -236,7 +237,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <span class="chip-dot" aria-hidden="true"></span>
         <span class="chip-root">书斋</span>
         <span class="chip-sep" aria-hidden="true">/</span>
-        <span class="chip-cur">{{ view === 'discover' ? '发现' : categoryTitle }}</span>
+        <span class="chip-cur">{{ store.homeNav ? '发现' : categoryTitle }}</span>
       </button>
       <span class="app-label top-label">READING / ARCHIVE</span>
       <span class="top-spacer"></span>
@@ -308,19 +309,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                 role="tab"
                 :aria-selected="view === 'grid'"
                 :class="{ on: view === 'grid' }"
+                title="切换为书架宫格（留在当前页）"
                 @click="goShelf"
               >书架</button>
               <button
                 role="tab"
                 :aria-selected="view === 'discover'"
                 :class="{ on: view === 'discover' }"
+                title="切换为书脊形式（留在当前页）"
                 @click="goDiscover"
               >发现</button>
             </div>
           </header>
 
           <div class="sec-title-row">
-            <h2 class="sec-title">{{ view === 'discover' ? '最近更新' : categoryTitle }}</h2>
+            <h2 class="sec-title">{{ store.homeNav ? '最近更新' : categoryTitle }}</h2>
             <span class="sec-count">{{ pad3(books.length) }} 本</span>
             <span v-if="view === 'grid' && !manage" class="sec-tip">点击封面进入阅读</span>
             <button
@@ -409,14 +412,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <button class="mb-btn ghost" @click="toggleManage">完成</button>
     </div>
 
-    <nav v-if="!manage" class="dock" aria-label="书架入口">
-      <button :class="{ on: view === 'grid' && !meOpen }" @click="goShelf">
+    <nav v-if="!manage" class="dock" aria-label="视图切换与工具">
+      <button :class="{ on: view === 'grid' && !meOpen }" title="切换为书架宫格（留在当前页）" @click="goShelf">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 4.5h4v15H4zM9.5 4.5h4v15h-4zM15 4.5h5v15h-5z" />
         </svg>
         <span>书架</span>
       </button>
-      <button :class="{ on: view === 'discover' && !meOpen }" @click="goDiscover">
+      <button :class="{ on: view === 'discover' && !meOpen }" title="切换为书脊形式（留在当前页）" @click="goDiscover">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="8.5" />
           <path d="M15.5 8.5l-2 5-5 2 2-5z" />
