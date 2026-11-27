@@ -9,8 +9,9 @@ function stripMarkdown(line) {
     .trim();
 }
 
-function parseMd(buffer) {
-  const raw = buffer.toString('utf8').replace(/\r\n?/g, '\n');
+// 编码归一由 services/text-decoder 负责，这里只处理已解码的文本
+function parseMd(text) {
+  const raw = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const lines = raw.split('\n');
   const chapters = [];
   let current = null;

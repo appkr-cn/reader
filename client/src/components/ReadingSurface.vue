@@ -91,11 +91,11 @@ defineExpose({ measure });
     <div class="paper-root">
       <div v-if="flow === 'paginated'" ref="viewportRef" class="page-viewport" :class="{ double: doublePage }">
         <div ref="columnsRef" class="page-columns">
-          <ArticleBody :section="section" :title="title" />
+          <ArticleBody :section="section" :title="title" @content-resize="scheduleMeasure" />
         </div>
       </div>
       <div v-else class="scroll-body">
-        <ArticleBody :section="section" :title="title" />
+        <ArticleBody :section="section" :title="title" @content-resize="scheduleMeasure" />
       </div>
     </div>
   </div>

@@ -39,17 +39,9 @@ function chunkFallback(text) {
   return result.length ? result : [{ title: '正文', text: '' }];
 }
 
-function parseTxt(buffer) {
-  let raw = buffer.toString('utf8');
-  if (raw.includes('\uFFFD')) {
-    try {
-      // eslint-disable-next-line global-require
-      raw = require('iconv-lite').decode(buffer, 'gbk');
-    } catch (_) {
-      // iconv-lite optional; keep utf8 result
-    }
-  }
-  return splitByChapters(raw);
+// 编码归一由 services/text-decoder 负责，这里只处理已解码的文本
+function parseTxt(raw) {
+  return splitByChapters(String(raw || '').replace(/^\uFEFF/, ''));
 }
 
 module.exports = { parseTxt };

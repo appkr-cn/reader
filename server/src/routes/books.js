@@ -6,13 +6,43 @@ const crypto = require('crypto');
 const db = require('../db');
 const { parseBook } = require('../services/parser');
 const { extract } = require('../services/parsers/pdf');
+const { decodeText } = require('../services/text-decoder');
 const { extractMetadata } = require('../services/metadata');
-const { buildSkeleton, parseSkeleton, loadSection } = require('../services/book');
+const { buildSkeleton, parseSkeleton, loadSection, normalizeRendition } = require('../services/book');
 
 const router = express.Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 80 * 1024 * 1024 } });
 
-const uploadsDir = path.join(__dirname, '..', '..', 'data', 'uploads');
+// 上传先落临时目录再解析：80MB 内存直存会在 PPTX / 大 PDF 上直接把进程顶爆
+const dataDir = process.env.READER_DATA_DIR || path.join(__dirname, '..', '..', 'data');
+const uploadsDir = path.join(dataDir, 'uploads');
+const tmpDir = path.join(dataDir, 'tmp');
+const cacheDir = path.join(dataDir, 'cache');
+fs.mkdirSync(tmpDir, { recursive: true });
+
+const MAX_UPLOAD = 300 * 1024 * 1024;
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, tmpDir),
+  filename: (_req, _file, cb) => cb(null, `${crypto.randomUUID()}.part`),
+});
+const upload = multer({ storage, limits: { fileSize: MAX_UPLOAD, files: 1 } });
+
+// multer 的错误要转成 JSON，否则前端只会看到一坨 HTML
+function uploadSingle(req, res, next) {
+  upload.single('file')(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ error: `文件超过 ${Math.round(MAX_UPLOAD / 1024 / 1024)}MB 上限` });
+    }
+    return res.status(400).json({ error: err.message || '上传失败' });
+  });
+}
+
+const ASSET_MIME = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bmp': 'image/bmp', '.avif': 'image/avif',
+  '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
+  '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'video/mp4', '.webm': 'video/webm',
+};
 
 function cleanBook(row) {
   return {
@@ -23,6 +53,8 @@ function cleanBook(row) {
     format: row.format,
     fileName: row.file_name,
     sourceType: row.source_type || 'text',
+    rendition: normalizeRendition(row.rendition, row.source_type),
+    meta: (() => { try { return JSON.parse(row.meta || '{}'); } catch { return {}; } })(),
     pageCount: row.page_count || 0,
     toc: (() => { try { return JSON.parse(row.toc || '[]'); } catch { return []; } })(),
     progressChapter: row.progress_chapter,
@@ -39,8 +71,8 @@ function ensureSkeleton(row) {
     'SELECT chapter_index, title, length(text) AS tlen, length(body) AS blen FROM chapters WHERE book_id = ? ORDER BY chapter_index'
   ).all(row.id);
   skeleton = {
-    version: 1,
-    rendition: row.source_type === 'pdf-image' ? 'pre-paginated' : 'reflowable',
+    version: 2,
+    rendition: normalizeRendition(row.rendition, row.source_type),
     metadata: {
       title: row.title || '',
       author: row.author || '',
@@ -97,15 +129,17 @@ function normalizeFileName(name) {
   return hasMojibake ? Buffer.from(name, 'latin1').toString('utf8') : name;
 }
 
-router.post('/import', upload.single('file'), async (req, res) => {
+router.post('/import', uploadSingle, async (req, res) => {
+  const tmpPath = req.file?.path;
   try {
     if (!req.file) return res.status(400).json({ error: '未上传文件' });
     const originalname = normalizeFileName(req.file.originalname);
-    const { buffer } = req.file;
+    const buffer = fs.readFileSync(tmpPath);
+    const parsed = await parseBook(buffer, originalname);
     const {
       chapters, toc, sourceType = 'text', pageCount = 0,
-      pdfInfo = null, firstPageText = '',
-    } = await parseBook(buffer, originalname);
+      pdfInfo = null, firstPageText = '', rendition, meta = {},
+    } = parsed;
     const id = crypto.randomUUID();
     const detected = extractMetadata({ fileName: originalname, pdfInfo, firstPageText });
     const manualTitle = String(req.body.title || '').trim();
@@ -115,27 +149,39 @@ router.post('/import', upload.single('file'), async (req, res) => {
     const titleSource = manualTitle ? 'manual' : detected.titleSource;
     const authorSource = manualAuthor ? 'manual' : detected.authorSource;
     const categoryId = req.body.categoryId ? Number(req.body.categoryId) : null;
-    const format = path.extname(originalname).slice(1).toLowerCase();
+    // 以嗅探出的真实格式落盘（.txt 里装 docx 时不能按扩展名存），但同样走扩展名白名单之外的兜底
+    const format = parsed.format || path.extname(originalname).slice(1).toLowerCase();
     const storedName = `${id}.${format}`;
-    const skeleton = buildSkeleton({ chapters, toc, sourceType, title, author, format, pageCount });
+    const skeleton = buildSkeleton({
+      chapters, toc, sourceType, title, author, format, pageCount, rendition, meta,
+    });
 
     fs.mkdirSync(uploadsDir, { recursive: true });
-    fs.writeFileSync(path.join(uploadsDir, storedName), buffer);
+    fs.renameSync(tmpPath, path.join(uploadsDir, storedName));
 
     const save = db.transaction(() => {
-      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, source_type, page_count, toc, skeleton, title_source, author_source, created_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(id, title, author, categoryId, format, originalname, sourceType, pageCount,
+      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, source_type, rendition, meta, page_count, toc, skeleton, title_source, author_source, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, title, author, categoryId, format, originalname, sourceType,
+          skeleton.rendition, JSON.stringify(meta || {}), pageCount,
           JSON.stringify(toc || []), JSON.stringify(skeleton), titleSource, authorSource, new Date().toISOString());
-      const ins = db.prepare('INSERT INTO chapters (book_id, chapter_index, title, text, body, notes) VALUES (?, ?, ?, ?, ?, ?)');
-      chapters.forEach((c, i) => ins.run(id, i, c.title, c.text || '', (c.body || []).join('\n\n'), JSON.stringify(c.notes || [])));
+      const ins = db.prepare('INSERT INTO chapters (book_id, chapter_index, title, text, body, blocks, notes) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      chapters.forEach((c, i) => ins.run(
+        id, i, c.title, c.text || '', (c.body || []).join('\n\n'),
+        JSON.stringify(c.blocks || []), JSON.stringify(c.notes || []),
+      ));
     });
     save();
 
-    res.status(201).json({ id, title, author, chapterCount: chapters.length, skeleton });
+    res.status(201).json({
+      id, title, author, chapterCount: chapters.length, format,
+      rendition: skeleton.rendition, encoding: meta?.encoding || null, skeleton,
+    });
   } catch (err) {
-    const status = err.code === 'no-text-layer' || err.code === 'empty' ? 422 : 500;
-    res.status(status).json({ error: err.message || '导入失败' });
+    if (tmpPath) fs.rmSync(tmpPath, { force: true });
+    const status = err.code === 'unsupported-format' ? 415
+      : (err.code === 'no-text-layer' || err.code === 'empty') ? 422 : 500;
+    res.status(status).json({ error: err.message || '导入失败', format: err.format || null });
   }
 });
 
@@ -171,7 +217,9 @@ router.post('/reidentify', async (req, res) => {
           // 元数据读不出时退回纯文件名识别
         }
       } else {
-        firstPageText = fs.readFileSync(file, 'utf8')
+        // 文本类原文件可能是 GBK / UTF-16，必须按探测到的编码读，不能硬当 UTF-8
+        const { text } = decodeText(fs.readFileSync(file));
+        firstPageText = text
           .replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, 14).join('\n');
       }
 
@@ -209,6 +257,29 @@ router.post('/reidentify', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message || '重新识别失败' });
   }
+});
+
+// 解析产物只读路由：cache/<bookId>/ 下的图片、字体、幻灯片 HTML。
+// 必须先把路径解析成绝对路径再校验前缀，否则 ../ 能读到整台机器。
+router.get('/:id/asset/*', (req, res) => {
+  const root = path.join(cacheDir, req.params.id);
+  let rel = '';
+  try {
+    rel = decodeURIComponent(req.params[0] || '');
+  } catch {
+    return res.status(400).json({ error: '资源路径无效' });
+  }
+  if (!rel || rel.includes('\0')) return res.status(404).json({ error: '资源不存在' });
+  const abs = path.resolve(root, rel);
+  if (abs !== root && !abs.startsWith(root + path.sep)) {
+    return res.status(404).json({ error: '资源不存在' });
+  }
+  let stat = null;
+  try { stat = fs.statSync(abs); } catch { stat = null; }
+  if (!stat || !stat.isFile()) return res.status(404).json({ error: '资源不存在' });
+  res.setHeader('Content-Type', ASSET_MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  fs.createReadStream(abs).pipe(res);
 });
 
 // 原文件流：图片型 PDF 前端按源页渲染需要读取原始文件
@@ -270,6 +341,8 @@ router.delete('/:id', (req, res) => {
     const file = path.join(uploadsDir, `${req.params.id}.${book.format}`);
     if (fs.existsSync(file)) fs.unlinkSync(file);
   }
+  // 解析产物（EPUB / DOCX / PPTX 抽出的图片与预渲染页）跟着书一起删
+  fs.rmSync(path.join(cacheDir, req.params.id), { recursive: true, force: true });
   res.json({ ok: true });
 });
 

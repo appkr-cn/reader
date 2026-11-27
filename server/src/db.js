@@ -26,6 +26,8 @@ db.exec(`
     format TEXT NOT NULL,
     file_name TEXT NOT NULL,
     source_type TEXT NOT NULL DEFAULT 'text',
+    rendition TEXT NOT NULL DEFAULT 'reflowable',
+    meta TEXT NOT NULL DEFAULT '{}',
     page_count INTEGER NOT NULL DEFAULT 0,
     summary TEXT DEFAULT '',
     toc TEXT NOT NULL DEFAULT '[]',
@@ -43,6 +45,7 @@ db.exec(`
     title TEXT NOT NULL,
     text TEXT NOT NULL DEFAULT '',
     body TEXT NOT NULL DEFAULT '',
+    blocks TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '[]',
     FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE
   );
@@ -68,6 +71,15 @@ if (!bookCols.includes('skeleton')) db.exec("ALTER TABLE books ADD COLUMN skelet
 // 迁移：书名/作者来源（manual / metadata / filename / content / fallback），用于跳过手动改名
 if (!bookCols.includes('title_source')) db.exec("ALTER TABLE books ADD COLUMN title_source TEXT NOT NULL DEFAULT ''");
 if (!bookCols.includes('author_source')) db.exec("ALTER TABLE books ADD COLUMN author_source TEXT NOT NULL DEFAULT ''");
+// 迁移：阅读形态（reflowable / fixed / slides）与格式特有元数据
+if (!bookCols.includes('rendition')) db.exec("ALTER TABLE books ADD COLUMN rendition TEXT NOT NULL DEFAULT 'reflowable'");
+if (!bookCols.includes('meta')) db.exec("ALTER TABLE books ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'");
+// 旧值归一：pre-paginated 是早期骨架里的写法，统一成 fixed
+db.exec("UPDATE books SET rendition = 'fixed' WHERE rendition = 'pre-paginated'");
+db.exec("UPDATE books SET rendition = 'fixed' WHERE source_type = 'pdf-image' AND rendition <> 'fixed'");
+// 迁移：章节块模型（结构化正文，前端按块渲染）
+const chapterCols2 = db.prepare('PRAGMA table_info(chapters)').all().map(c => c.name);
+if (!chapterCols2.includes('blocks')) db.exec("ALTER TABLE chapters ADD COLUMN blocks TEXT NOT NULL DEFAULT ''");
 
 const defaultCategories = ['全部书籍', '文学小说', '技术阅读', '哲学历史', '待读清单'];
 const insertCat = db.prepare('INSERT INTO categories (name, sort_order) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = ?)');

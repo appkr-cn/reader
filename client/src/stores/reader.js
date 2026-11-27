@@ -65,8 +65,16 @@ export const useReaderStore = defineStore('reader', {
     chapterTitle() {
       return this.chapter?.title || this.chapterMeta?.title || '';
     },
+    // 阅读形态：reflowable / fixed / slides。旧骨架的 pre-paginated 归一成 fixed
+    rendition() {
+      const b = this.currentBook;
+      const raw = b?.rendition || b?.skeleton?.rendition || '';
+      if (raw === 'pre-paginated') return 'fixed';
+      if (raw === 'fixed' || raw === 'slides' || raw === 'reflowable') return raw;
+      return b?.sourceType === 'pdf-image' ? 'fixed' : 'reflowable';
+    },
     isImageBook() {
-      return this.currentBook?.sourceType === 'pdf-image';
+      return this.rendition === 'fixed';
     },
     // 全书阅读进度 0-100：已完成章节 + 本章当前页占比
     overallProgress() {

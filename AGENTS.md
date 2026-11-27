@@ -56,6 +56,16 @@
   （会变成深色底上的弹窗，两侧留下大片「桌面」空洞）。书页 `.sheet` 宽度 =
   `--measure + 2 × --pad-x` 居中，`--measure` 就是正文实际行宽；页眉页脚的左右 padding 用 `--pad-x`
   跟随正文，禁止再贴到窗口两端。图片型 PDF 例外，整幅原页不限栏宽。
+- 导入链路**魔数优先于扩展名**（`server/src/services/detect.js`）。扩展名只作提示：
+  改名成 `.txt` 的 DOCX 必须被识别成 docx 并给出明确说明，不能当 UTF-8 文本读成乱码。
+- 任何用户文件的文本解码都走 `server/src/services/text-decoder.js` 的 `decodeText`，
+  禁止 `buffer.toString('utf8')` 直接读——GB18030 / Big5 / UTF-16 会整篇乱码。
+- 阅读形态只认 `rendition`（reflowable / fixed / slides），禁止再用 `sourceType === 'pdf-image'`
+  判断是否按原页渲染；旧值 `pre-paginated` 由服务端归一为 `fixed`。
+- 章节正文优先按 `blocks` 渲染，`blocks` 为空才回退 `body` / `text`（旧书兼容）。
+  块里的 `html` 字段必须来自服务端 `sanitize-html`，前端不得对未消毒内容用 `v-html`。
+- 解析产物只能通过 `GET /api/books/:id/asset/*` 提供：路径 `path.resolve` 后必须校验
+  仍在 `data/cache/<bookId>/` 内；删书时同步删除该目录。
 - 「发现」页书架是手风琴：整排书脊立在同一架面上，**静止时永远是整排竖排书脊，不得预览任何封面**。
   翻开纯粹由指针停留决定：指针进入某本 → 那本翻开；指针离开那本或离开书架 → 立刻收回。
   同一时刻只允许一本展开，其余书等比收窄让位（只过渡 `flex-basis`，不要再做三维旋转或绝对定位排布，

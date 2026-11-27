@@ -8,10 +8,14 @@
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",
+    "chardet": "^2.2.0",
     "cors": "^2.8.5",
     "express": "^4.21.2",
+    "iconv-lite": "^0.7.3",
+    "jszip": "^3.10.2",
     "multer": "^2.0.2",
     "pdf-parse": "^2.4.5",
-    "reader": "file:.."
+    "reader": "file:..",
+    "sanitize-html": "^2.18.2"
   }
 }
