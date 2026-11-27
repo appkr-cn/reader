@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const props = defineProps({
   books: { type: Array, required: true },
@@ -28,8 +28,20 @@ function styleOf(book) {
 }
 
 const current = computed(() => props.books[props.index] || null);
-// 展开位大约占整排的 30%，其余书平分剩余空间；比例随书数变化
-const activeGrow = computed(() => Math.max(1.8, 0.4 * (props.books.length - 1)).toFixed(2));
+/* 哪一本翻开成封面。null = 全部保持竖排书脊（首屏默认，不预览任何封面）；
+   只有鼠标滑过 / 点击 / 换书时才翻开，鼠标没动过就永远是整排书脊。 */
+const opened = ref(null);
+const listKey = ref(props.books.map((b) => b.id).join('|'));
+
+watch(() => [props.index, props.books.map((b) => b.id).join('|')], ([i, key]) => {
+  // 书单变了（切分类 / 刷新）先收回所有封面，恢复整排书脊
+  if (key !== listKey.value) {
+    listKey.value = key;
+    opened.value = null;
+    return;
+  }
+  opened.value = i;
+});
 
 /* ------------------------------------------------------------ 交互
    悬停即展开（手风琴）；点击只确认选中，不进入阅读；
@@ -43,6 +55,7 @@ let ignoreEnter = false;
 
 function pick(i) {
   if (swallowClick) return;
+  opened.value = i;
   if (i !== props.index) emit('select', i);
 }
 
@@ -91,7 +104,6 @@ function onPointerCancel() {
     role="listbox"
     aria-roledescription="carousel"
     :aria-label="current ? `书架，当前选中《${current.title}》` : '书架'"
-    :style="{ '--ag': activeGrow }"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
@@ -105,12 +117,12 @@ function onPointerCancel() {
         v-for="(book, i) in books"
         :key="book.id"
         class="shelf-book"
-        :class="[kindOf(book), { active: i === index }]"
+        :class="[kindOf(book), { active: opened === i, selected: i === index }]"
         :style="styleOf(book)"
         :title="book.title"
         role="option"
         :aria-selected="i === index"
-        :aria-label="i === index
+        :aria-label="opened === i
           ? `${book.title}，第 ${i + 1} 本，共 ${books.length} 本，已展开，用下方按钮开始阅读`
           : `${book.title}，第 ${i + 1} 本，共 ${books.length} 本，悬停或点击展开`"
         @pointerenter="onEnter(i, $event)"
@@ -252,6 +264,16 @@ function onPointerCancel() {
   color: var(--app-cover-ink-text);
 }
 .shelf-book:not(.active):hover .spine { border-color: var(--app-accent-strong); }
+/* 首屏没有任何封面展开，用书脚一条荧光标记指出信息区对应的是哪一本 */
+.shelf-book.selected:not(.active) .spine::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--app-accent);
+}
 /* 展开瞬间就收起书脊：从第一帧起看到的就是封面，不是被拉宽的书脊 */
 .shelf-book.active .spine { opacity: 0; transition: opacity 0.08s var(--app-ease) 0s; }
 

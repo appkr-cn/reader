@@ -64,11 +64,21 @@ async function main() {
   await page.locator('.dock button', { hasText: '发现' }).click();
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
   check('书架渲染', await page.locator('.shelf-book').count() >= 3);
-  check('书架有一本选中', await page.locator('.shelf-book.active').count() === 1);
-  check('选中书露出封面', (await page.locator('.shelf-book.active .cover-title').textContent()).trim()
-    === (await page.locator('.info-title').textContent()).trim());
+  check('书架有一本选中', await page.locator('.shelf-book[aria-selected="true"]').count() === 1);
+  // 首屏不预览任何封面：没有鼠标交互时整排都是竖排书脊
+  check('首屏不展开封面', await page.locator('.shelf-book.active').count() === 0);
+  const spineWidths = await page.$$eval('.shelf-book', (els) => els.map((e) => e.getBoundingClientRect().width));
+  check('首屏整排都是书脊宽', Math.max(...spineWidths) < Math.min(...spineWidths) * 1.6,
+    spineWidths.map(Math.round).join(','));
 
-  // 手风琴：同一时刻只有一本变宽，其余保持书脊宽度且互不重叠
+  // 手风琴：悬停才展开，同一时刻只有一本变宽，其余保持书脊宽度且互不重叠
+  const selectedTitle = (await page.locator('.info-title').textContent()).trim();
+  await page.locator('.shelf-book').first().hover();
+  await page.waitForTimeout(800);
+  check('悬停才展开封面', await page.locator('.shelf-book.active').count() === 1);
+  check('展开的正是悬停那本', (await page.locator('.shelf-book.active .cover-title').textContent()).trim()
+    === selectedTitle, selectedTitle);
+
   const shelfWidths = await page.$$eval('.shelf-book', (els) => els.map((e) => e.getBoundingClientRect().width));
   const wideOnes = shelfWidths.filter((w) => w > Math.min(...shelfWidths) * 1.8);
   check('同一时刻只有一本展开', wideOnes.length === 1, shelfWidths.map(Math.round).join(','));
