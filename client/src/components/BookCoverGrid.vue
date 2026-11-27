@@ -1,10 +1,19 @@
 <script setup>
 const props = defineProps({
   books: { type: Array, required: true },
+  // 管理态：点封面改为勾选，不再直接开书
+  selectable: { type: Boolean, default: false },
+  selected: { type: Array, default: () => [] },
 });
-const emit = defineEmits(['open']);
+const emit = defineEmits(['open', 'toggle']);
 
 const KINDS = ['paper', 'paper', 'stone', 'ink'];
+
+function isOn(book) { return props.selected.includes(book.id); }
+function onCard(book) {
+  if (props.selectable) emit('toggle', book);
+  else emit('open', book);
+}
 
 function hash(str) {
   let h = 0;
@@ -20,15 +29,20 @@ function progressOf(book) {
 </script>
 
 <template>
-  <div class="cover-grid">
+  <div class="cover-grid" :class="{ selecting: selectable }">
     <button
       v-for="(book, i) in books"
       :key="book.id"
       class="cover-card"
-      :class="kindOf(book)"
-      :aria-label="`打开《${book.title}》`"
-      @click="emit('open', book)"
+      :class="[kindOf(book), { on: isOn(book) }]"
+      :role="selectable ? 'checkbox' : undefined"
+      :aria-checked="selectable ? isOn(book) : undefined"
+      :aria-label="selectable ? `选择《${book.title}》` : `打开《${book.title}》`"
+      @click="onCard(book)"
     >
+      <span v-if="selectable" class="pick" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19 7.5" /></svg>
+      </span>
       <span class="cover-face">
         <span class="face-no">NO.{{ pad(i) }}</span>
         <span class="face-title">{{ book.title }}</span>
@@ -176,6 +190,45 @@ function progressOf(book) {
 .cover-card:focus-visible .face-open { opacity: 1; transform: translateY(0); }
 .cover-card:hover .face-mark,
 .cover-card:focus-visible .face-mark { opacity: 0; }
+
+/* 管理态：右上角勾选徽标，选中后封面描边压暗，悬停仍只是抬起 */
+.pick {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--app-line-strong);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--app-panel) 88%, transparent);
+  color: transparent;
+  transition: background 0.18s, border-color 0.18s, color 0.18s;
+}
+.pick svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cover-card { position: relative; }
+.cover-card.on .pick {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+  color: var(--app-accent-ink);
+}
+.cover-grid.selecting .cover-card .face-open { display: none; }
+.cover-card.on .cover-face {
+  outline: 2px solid var(--app-accent-strong);
+  outline-offset: 3px;
+}
+.cover-card.on .face-title { opacity: 0.86; }
 .card-title {
   display: block;
   font-size: 14px;

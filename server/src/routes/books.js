@@ -64,6 +64,18 @@ function cleanBook(row) {
   };
 }
 
+// 删一本：数据库行 + 原文件 + 解析缓存。单本删除与批量删除共用同一套清理
+function removeBook(id) {
+  const book = db.prepare('SELECT file_name, format FROM books WHERE id = ?').get(id);
+  if (!book) return false;
+  db.prepare('DELETE FROM books WHERE id = ?').run(id);
+  const file = path.join(uploadsDir, `${id}.${book.format}`);
+  if (fs.existsSync(file)) fs.unlinkSync(file);
+  // 解析产物（EPUB / DOCX / PPTX 抽出的图片与预渲染页）跟着书一起删
+  fs.rmSync(path.join(cacheDir, id), { recursive: true, force: true });
+  return true;
+}
+
 // 旧书没有骨架时，用已缓存章节的元数据即时补建并回填（幂等，不动正文）
 function ensureSkeleton(row) {
   let skeleton = parseSkeleton(row.skeleton);
@@ -277,6 +289,44 @@ router.post('/reidentify', async (req, res) => {
   }
 });
 
+// 批量管理：删除 / 移动到分类。一次调用处理整批，前端不用循环发单本请求
+router.post('/batch', (req, res) => {
+  const action = String(req.body.action || '');
+  const ids = Array.isArray(req.body.ids)
+    ? [...new Set(req.body.ids.filter(Boolean).map(String))]
+    : [];
+  if (!ids.length) return res.status(400).json({ error: '未选择书籍' });
+
+  try {
+    if (action === 'delete') {
+      const removed = db.transaction(() => {
+        let n = 0;
+        for (const id of ids) if (removeBook(id)) n++;
+        return n;
+      })();
+      return res.json({ ok: true, action, removed, total: ids.length });
+    }
+
+    if (action === 'move') {
+      const raw = req.body.categoryId;
+      // 「全部书籍」是视图不是容器，不能当归属分类；空值表示未分类
+      let categoryId = (raw === null || raw === undefined || raw === '') ? null : Number(raw);
+      if (categoryId !== null) {
+        const cat = db.prepare('SELECT id, name FROM categories WHERE id = ?').get(categoryId);
+        if (!cat) return res.status(400).json({ error: '分类不存在' });
+        if (cat.name === '全部书籍') return res.status(400).json({ error: '「全部书籍」不是分类，请选择具体分类' });
+      }
+      const update = db.prepare('UPDATE books SET category_id = ? WHERE id = ?');
+      const moved = db.transaction(() => ids.reduce((n, id) => n + update.run(categoryId, id).changes, 0))();
+      return res.json({ ok: true, action, moved, total: ids.length, categoryId });
+    }
+
+    return res.status(400).json({ error: '未知的批量操作' });
+  } catch (err) {
+    res.status(500).json({ error: err.message || '批量操作失败' });
+  }
+});
+
 // 解析产物只读路由：cache/<bookId>/ 下的图片、字体、幻灯片 HTML。
 // 必须先把路径解析成绝对路径再校验前缀，否则 ../ 能读到整台机器。
 router.get('/:id/asset/*', (req, res) => {
@@ -353,14 +403,7 @@ router.put('/:id', (req, res) => {
 });
 
 router.delete('/:id', (req, res) => {
-  const book = db.prepare('SELECT file_name, format FROM books WHERE id = ?').get(req.params.id);
-  db.prepare('DELETE FROM books WHERE id = ?').run(req.params.id);
-  if (book) {
-    const file = path.join(uploadsDir, `${req.params.id}.${book.format}`);
-    if (fs.existsSync(file)) fs.unlinkSync(file);
-  }
-  // 解析产物（EPUB / DOCX / PPTX 抽出的图片与预渲染页）跟着书一起删
-  fs.rmSync(path.join(cacheDir, req.params.id), { recursive: true, force: true });
+  if (!removeBook(req.params.id)) return res.status(404).json({ error: '书籍不存在' });
   res.json({ ok: true });
 });
 

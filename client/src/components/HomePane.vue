@@ -18,6 +18,19 @@ const metaBusy = ref(false);
 const metaMsg = ref('');
 let metaTimer = null;
 
+// 书架批量管理：进入管理态后可多选 / 全选，再删除或移动分类
+const manage = ref(false);
+const selected = ref([]);
+const moveTarget = ref('');
+const batchBusy = ref(false);
+const confirmOpen = ref(false);
+
+function flash(text) {
+  metaMsg.value = text;
+  clearTimeout(metaTimer);
+  metaTimer = setTimeout(() => { metaMsg.value = ''; }, 3600);
+}
+
 // 重新识别书名 / 作者：按文件名规则 + 内嵌元数据可信度重算，跳过手动改过的书
 async function reidentify() {
   if (metaBusy.value) return;
@@ -26,15 +39,11 @@ async function reidentify() {
   try {
     const result = await store.reidentifyBooks();
     const skipped = result.skipped ? `，跳过 ${result.skipped} 本` : '';
-    metaMsg.value = result.changed
-      ? `已更新 ${result.changed} 本${skipped}`
-      : `没有需要更新的书${skipped}`;
+    flash(result.changed ? `已更新 ${result.changed} 本${skipped}` : `没有需要更新的书${skipped}`);
   } catch (err) {
-    metaMsg.value = '识别失败：' + err.message;
+    flash('识别失败：' + err.message);
   } finally {
     metaBusy.value = false;
-    clearTimeout(metaTimer);
-    metaTimer = setTimeout(() => { metaMsg.value = ''; }, 3200);
   }
 }
 
@@ -129,15 +138,85 @@ function goDiscover() { store.goLibrary('discover'); meOpen.value = false; }
 function goShelf() { store.goLibrary('grid'); meOpen.value = false; }
 function goRoot() { store.browseCategory(1); meOpen.value = false; }
 
+// ---------------------------------------------------------- 批量管理
+// 管理态只在书架上生效；「全部书籍」是视图不是分类，不能作为移动目标
+const moveOptions = computed(() => store.categories.filter(c => c.name !== '全部书籍'));
+const allSelected = computed(() =>
+  books.value.length > 0 && books.value.every(b => selected.value.includes(b.id))
+);
+
+function toggleManage() {
+  manage.value = !manage.value;
+  selected.value = [];
+  confirmOpen.value = false;
+  meOpen.value = false;
+  searchOpen.value = false;
+}
+function isSelected(id) { return selected.value.includes(id); }
+function toggleSelect(book) {
+  if (!book) return;
+  const i = selected.value.indexOf(book.id);
+  if (i >= 0) selected.value.splice(i, 1);
+  else selected.value.push(book.id);
+}
+function toggleAll() {
+  selected.value = allSelected.value ? [] : books.value.map(b => b.id);
+}
+function askDelete() {
+  if (!selected.value.length || batchBusy.value) return;
+  confirmOpen.value = true;
+}
+async function doMove() {
+  if (!selected.value.length || batchBusy.value) return;
+  batchBusy.value = true;
+  try {
+    const target = moveTarget.value === '' ? null : Number(moveTarget.value);
+    const name = target === null
+      ? '未分类'
+      : (store.categories.find(c => c.id === target)?.name || '目标分类');
+    const result = await store.batchBooks('move', selected.value, target);
+    flash(`已把 ${result.moved} 本移到「${name}」`);
+    selected.value = [];
+    // 当前分类被搬空时收起管理条，避免停在空书架的操作态
+    if (!books.value.length) manage.value = false;
+  } catch (err) {
+    flash('移动失败：' + err.message);
+  } finally {
+    batchBusy.value = false;
+  }
+}
+async function doDelete() {
+  if (!selected.value.length || batchBusy.value) return;
+  batchBusy.value = true;
+  try {
+    const result = await store.batchBooks('delete', selected.value);
+    confirmOpen.value = false;
+    selected.value = [];
+    // 删空后管理态自动退出，避免停在无书可选的操作条上
+    if (!books.value.length) manage.value = false;
+    flash(`已删除 ${result.removed} 本`);
+  } catch (err) {
+    flash('删除失败：' + err.message);
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
+// 切分类 / 切视图 / 退出管理态时清空勾选，避免误删看不见的书
+watch(() => store.activeCategoryId, () => { selected.value = []; });
+watch(view, () => { selected.value = []; manage.value = false; confirmOpen.value = false; });
+
 function onKey(e) {
   if (e.key === 'Escape') {
+    if (confirmOpen.value) { confirmOpen.value = false; return; }
     if (searchOpen.value) { closeSearch(); return; }
-    if (meOpen.value) { meOpen.value = false; }
+    if (meOpen.value) { meOpen.value = false; return; }
+    if (manage.value) { toggleManage(); }
     return;
   }
   const tag = e.target?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
-  if (searchOpen.value || meOpen.value) return;
+  if (searchOpen.value || meOpen.value || manage.value || confirmOpen.value) return;
   if (e.key === '/') { e.preventDefault(); openSearch(); return; }
   if (view.value !== 'discover' || !books.value.length) return;
   if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
@@ -243,10 +322,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           <div class="sec-title-row">
             <h2 class="sec-title">{{ view === 'discover' ? '最近更新' : categoryTitle }}</h2>
             <span class="sec-count">{{ pad3(books.length) }} 本</span>
-            <span v-if="view === 'grid'" class="sec-tip">点击封面进入阅读</span>
+            <span v-if="view === 'grid' && !manage" class="sec-tip">点击封面进入阅读</span>
+            <button
+              v-if="view === 'grid'"
+              class="manage-toggle"
+              :class="{ on: manage }"
+              :aria-pressed="manage"
+              @click="toggleManage"
+            >{{ manage ? '完成' : '管理' }}</button>
           </div>
 
-          <BookCoverGrid v-if="view === 'grid'" :books="books" @open="openBook" />
+          <BookCoverGrid
+            v-if="view === 'grid'"
+            :books="books"
+            :selectable="manage"
+            :selected="selected"
+            @open="openBook"
+            @toggle="toggleSelect"
+          />
 
           <template v-else>
             <BookShelf3D
@@ -295,7 +388,28 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       </div>
     </div>
 
-    <nav class="dock" aria-label="书架入口">
+    <!-- 批量管理操作条：进入管理态后替代底部入口，避免两条栏挤在一起 -->
+    <div v-if="manage" class="manage-bar" role="toolbar" aria-label="批量管理">
+      <button class="mb-check" :class="{ on: allSelected }" @click="toggleAll">
+        <span class="mb-box" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19 7.5" /></svg>
+        </span>
+        <span>{{ allSelected ? '取消全选' : '全选' }}</span>
+      </button>
+      <span class="mb-count"><strong>{{ pad(selected.length) }}</strong> / {{ pad(books.length) }}</span>
+      <span class="mb-spacer"></span>
+      <div class="mb-move">
+        <select v-model="moveTarget" :disabled="!selected.length || batchBusy" aria-label="选择目标分类">
+          <option value="">未分类</option>
+          <option v-for="c in moveOptions" :key="c.id" :value="c.id">{{ c.name }}</option>
+        </select>
+        <button class="mb-btn" :disabled="!selected.length || batchBusy" @click="doMove">移动到</button>
+      </div>
+      <button class="mb-btn danger" :disabled="!selected.length || batchBusy" @click="askDelete">删除</button>
+      <button class="mb-btn ghost" @click="toggleManage">完成</button>
+    </div>
+
+    <nav v-if="!manage" class="dock" aria-label="书架入口">
       <button :class="{ on: view === 'grid' && !meOpen }" @click="goShelf">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 4.5h4v15H4zM9.5 4.5h4v15h-4zM15 4.5h5v15h-5z" />
@@ -412,6 +526,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           <div class="me-actions">
             <button class="me-btn" @click="pickFile">导入本地文件</button>
             <button class="me-btn ghost" @click="openSearch">搜索书库</button>
+          </div>
+        </section>
+      </div>
+    </Transition>
+    <!-- 批量删除确认 -->
+    <Transition name="fade">
+      <div v-if="confirmOpen" class="confirm-layer" @click.self="confirmOpen = false">
+        <section class="confirm-panel" role="dialog" aria-modal="true" aria-label="确认删除">
+          <header class="confirm-head">
+            <span class="app-label">DELETE / 确认删除</span>
+            <button class="esc-btn" @click="confirmOpen = false">ESC</button>
+          </header>
+          <h3 class="confirm-title">删除 {{ selected.length }} 本书？</h3>
+          <p class="confirm-desc">
+            原文件、解析缓存与阅读进度会一起删除，此操作不可撤销。
+          </p>
+          <div class="confirm-actions">
+            <button class="mb-btn ghost" @click="confirmOpen = false">取消</button>
+            <button class="mb-btn danger solid" :disabled="batchBusy" @click="doDelete">
+              {{ batchBusy ? '删除中…' : '确认删除' }}
+            </button>
           </div>
         </section>
       </div>
@@ -626,6 +761,146 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   letter-spacing: 0.1em;
   color: var(--app-dim);
 }
+.manage-toggle {
+  margin-left: auto;
+  padding: 5px 12px;
+  border: 1px solid var(--app-line-strong);
+  background: transparent;
+  color: var(--app-muted);
+  font-family: var(--app-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: color 0.18s, border-color 0.18s, background 0.18s;
+}
+.sec-tip + .manage-toggle { margin-left: 12px; }
+.manage-toggle:hover { color: var(--app-ink); border-color: var(--app-ink); }
+.manage-toggle.on {
+  background: var(--app-ink);
+  border-color: var(--app-ink);
+  color: var(--app-panel);
+}
+
+/* ------------------------------------------------------------- 批量管理条 */
+.manage-bar {
+  position: relative;
+  z-index: 4;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(760px, calc(100% - 40px));
+  margin: 0 auto 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--app-line-strong);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--app-panel) 94%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--app-shadow);
+  animation: meta-in 0.2s var(--app-ease);
+}
+.mb-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
+  border: 1px solid var(--app-line);
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.mb-check:hover { border-color: var(--app-line-strong); color: var(--app-ink); }
+.mb-box {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--app-line-strong);
+  color: transparent;
+  transition: background 0.16s, border-color 0.16s, color 0.16s;
+}
+.mb-box svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.mb-check.on { color: var(--app-ink); border-color: var(--app-ink); }
+.mb-check.on .mb-box { background: var(--app-accent); border-color: var(--app-accent); color: var(--app-accent-ink); }
+.mb-count {
+  font-family: var(--app-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--app-dim);
+  font-variant-numeric: tabular-nums;
+}
+.mb-count strong { color: var(--app-ink); font-weight: 600; }
+.mb-spacer { flex: 1; }
+.mb-move { display: flex; align-items: stretch; }
+.mb-move select {
+  max-width: 150px;
+  padding: 6px 8px;
+  border: 1px solid var(--app-line);
+  border-right: 0;
+  border-radius: 0;
+  background: var(--app-panel);
+  color: var(--app-ink);
+  font-family: var(--app-sans);
+  font-size: 11px;
+  cursor: pointer;
+}
+.mb-move select:disabled { color: var(--app-dim); cursor: not-allowed; }
+.mb-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--app-line-strong);
+  background: transparent;
+  color: var(--app-ink);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: opacity 0.18s, background 0.18s, border-color 0.18s, color 0.18s;
+}
+.mb-btn:hover:not(:disabled) { border-color: var(--app-ink); }
+.mb-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.mb-btn.ghost { color: var(--app-muted); }
+.mb-btn.danger { color: #b4453a; border-color: color-mix(in srgb, #b4453a 45%, var(--app-line)); }
+.mb-btn.danger:hover:not(:disabled) { border-color: #b4453a; }
+.mb-btn.danger.solid {
+  background: #b4453a;
+  border-color: #b4453a;
+  color: #fff;
+}
+.mb-btn.danger.solid:hover:not(:disabled) { opacity: 0.88; }
+
+/* ------------------------------------------------------------- 删除确认 */
+.confirm-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--app-backdrop);
+  backdrop-filter: blur(6px);
+}
+.confirm-panel {
+  width: min(400px, 100%);
+  padding-bottom: 18px;
+  border: 1px solid var(--app-line-strong);
+  border-radius: 2px;
+  background: var(--app-panel);
+  box-shadow: var(--app-shadow);
+  animation: panel-in 0.24s var(--app-ease-out);
+}
+.confirm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--app-line);
+}
+.confirm-title { margin: 18px 16px 8px; font-size: 18px; font-weight: 700; color: var(--app-ink); }
+.confirm-desc { margin: 0 16px 18px; font-size: 12px; line-height: 1.8; color: var(--app-muted); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 0 16px; }
 
 /* ------------------------------------------------------------- 书籍信息 */
 .book-info {
@@ -1163,6 +1438,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   .home-stats { gap: 20px; flex-wrap: wrap; }
   .stats-note { display: none; }
   .dock { width: calc(100% - 24px); margin-bottom: 10px; }
+  .manage-bar { width: calc(100% - 24px); margin-bottom: 10px; flex-wrap: wrap; row-gap: 8px; }
+  .mb-spacer { display: none; }
+  .mb-move { margin-left: auto; }
+  .mb-move select { max-width: 116px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .search-panel, .me-panel { animation: none; }

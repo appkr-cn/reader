@@ -246,6 +246,19 @@ export const useReaderStore = defineStore('reader', {
       if (this.currentBook?.id === id) await this.openBook(id);
     },
 
+    // 书架批量管理：一次请求删一批 / 移一批，随后刷新书库列表
+    async batchBooks(action, ids, categoryId = null) {
+      const list = Array.isArray(ids) ? ids.filter(Boolean) : [];
+      if (!list.length) return { ok: true, total: 0 };
+      const result = await api.books.batch({ action, ids: list, categoryId });
+      this.books = await api.books.list();
+      if (this.currentBook && action === 'delete' && list.includes(this.currentBook.id)) {
+        this.currentBook = null;
+        this.currentChapter = 0;
+      }
+      return result;
+    },
+
     // 重新识别书名 / 作者，完成后刷新书库与当前书
     async reidentifyBooks(payload = {}) {
       const result = await api.books.reidentify(payload);

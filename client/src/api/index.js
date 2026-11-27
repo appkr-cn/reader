@@ -37,6 +37,8 @@ export const api = {
     // 重新识别书名 / 作者：默认跳过手动改过的书
     reidentify: (payload = {}) => request('/books/reidentify', { method: 'POST', body: JSON.stringify(payload) }),
     remove: (id) => request(`/books/${id}`, { method: 'DELETE' }),
+    // 批量管理：action = 'delete' | 'move'
+    batch: (payload) => request('/books/batch', { method: 'POST', body: JSON.stringify(payload) }),
   },
   settings: {
     get: () => request('/settings'),
