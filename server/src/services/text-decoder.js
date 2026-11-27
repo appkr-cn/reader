@@ -42,6 +42,15 @@ function isAscii(buffer, n = 8192) {
   return true;
 }
 
+// UTF-16 的字节序列里 NUL 占比很高（ASCII 字符每两个字节一个 0x00）
+function looksUtf16(buffer) {
+  const n = Math.min(buffer.length, 4096);
+  if (n < 4) return false;
+  let zero = 0;
+  for (let i = 0; i < n; i++) if (buffer[i] === 0) zero++;
+  return zero / n > 0.2;
+}
+
 function decodeText(buffer) {
   if (!Buffer.isBuffer(buffer) || !buffer.length) return { text: '', encoding: 'UTF-8' };
 
@@ -75,8 +84,17 @@ function decodeText(buffer) {
     if (!candidates.some(c => String(c).toLowerCase() === f.toLowerCase())) candidates.push(f);
   }
 
+  // UTF-16 无 BOM 时字节里必有大量 0x00。没有这个特征就不许按 UTF-16 解，
+  // 否则一段普通 UTF-8 中文会被解成形似的生僻字（每个字都“有效”，打分反而更高）。
+  const utf16Plausible = looksUtf16(sample);
+  const filtered = candidates.filter(c => {
+    const name = String(c).toLowerCase();
+    const isUtf16 = name.includes('utf-16') || name.includes('utf16');
+    return !isUtf16 || utf16Plausible;
+  });
+
   let best = null;
-  for (const enc of candidates) {
+  for (const enc of filtered) {
     const text = decodeWith(sample, enc);
     if (text == null) continue;
     const s = score(text);

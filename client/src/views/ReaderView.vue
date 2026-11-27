@@ -6,10 +6,12 @@ import HomePane from '../components/HomePane.vue';
 import TocSidebar from '../components/TocSidebar.vue';
 import ReadingSurface from '../components/ReadingSurface.vue';
 import PdfPagePane from '../components/PdfPagePane.vue';
+import SlidePane from '../components/SlidePane.vue';
 
 const store = useReaderStore();
 const book = computed(() => store.currentBook);
 const isImage = computed(() => store.isImageBook);
+const isSlides = computed(() => store.isSlides);
 
 const layoutOpen = ref(false);
 const manageOpen = ref(false);
@@ -35,6 +37,10 @@ const pageLabel = computed(() => {
     const total = pdfPages.value || book.value?.pageCount || 0;
     return `第 ${store.currentChapter + 1} / ${total || '—'} 页 · 源文件`;
   }
+  if (isSlides.value) {
+    const total = book.value?.pageCount || chapterTotal.value || 0;
+    return `第 ${store.currentChapter + 1} / ${total || '—'} 页 · 幻灯片`;
+  }
   if (flow.value === 'scrolled') return '连续滚动';
   return `第 ${store.currentPage + 1} / ${pageTotal.value} 页 · 本章`;
 });
@@ -43,6 +49,10 @@ const footLeft = computed(() => {
   if (isImage.value) {
     const total = pdfPages.value || book.value?.pageCount || 0;
     return `原文页 · 共 ${total || '—'} 页`;
+  }
+  if (isSlides.value) {
+    const total = book.value?.pageCount || chapterTotal.value || 0;
+    return `幻灯片 · 共 ${total || '—'} 页`;
   }
   return chapterTotal.value ? `第 ${store.currentChapter + 1} / ${chapterTotal.value} 章` : '';
 });
@@ -59,12 +69,12 @@ const ticks = computed(() => {
 });
 
 function pagePrev() {
-  if (isImage.value) return store.prevChapter();
+  if (isImage.value || isSlides.value) return store.prevChapter();
   if (flow.value !== 'paginated') return;
   return store.gotoPage(store.currentPage - (doublePage.value ? 2 : 1));
 }
 function pageNext() {
-  if (isImage.value) return store.nextChapter();
+  if (isImage.value || isSlides.value) return store.nextChapter();
   if (flow.value !== 'paginated') return;
   return store.gotoPage(store.currentPage + (doublePage.value ? 2 : 1));
 }
@@ -207,7 +217,7 @@ async function onImport(file) {
             </button>
             <div class="book-name" :title="book?.title">{{ book?.title }}</div>
             <span class="spacer" />
-            <div v-if="!isImage" class="seg">
+            <div v-if="!isImage && !isSlides" class="seg">
               <button :class="{ on: flow === 'paginated' }" @click="setFlow('paginated')">分页</button>
               <button :class="{ on: flow === 'scrolled' }" @click="setFlow('scrolled')">滚动</button>
               <button :class="{ on: doublePage }" :disabled="flow !== 'paginated'" @click="toggleDouble">双页</button>
@@ -217,7 +227,7 @@ async function onImport(file) {
             <button class="tb icon" title="内容管理" @click="openManage">⚙</button>
           </header>
 
-          <section class="stage" :class="{ 'stage-image': isImage }" @click="onStageClick">
+          <section class="stage" :class="{ 'stage-image': isImage, 'stage-slides': isSlides }" @click="onStageClick">
             <!-- sheet：整幅书页。纸张铺满舞台，正文栏按 --measure 居中限宽，
                  页眉页脚跟随正文栏宽，不再贴到窗口两端。 -->
             <div class="sheet">
@@ -226,8 +236,15 @@ async function onImport(file) {
                 <span>{{ store.chapterTitle }}</span>
               </div>
 
+              <SlidePane
+                v-if="isSlides"
+                :key="book?.id"
+                :book-id="book.id"
+                :page="store.currentChapter"
+                :slides-url="book?.meta?.slides || ''"
+              />
               <PdfPagePane
-                v-if="isImage"
+                v-else-if="isImage"
                 :key="book?.id"
                 :book-id="book.id"
                 :page="store.currentChapter"
@@ -274,7 +291,9 @@ async function onImport(file) {
                 class="nav-btn"
                 :disabled="isImage
                   ? store.currentChapter >= (pdfPages || book?.pageCount || 1) - 1
-                  : store.currentPage >= pageTotal - 1"
+                  : isSlides
+                    ? store.currentChapter >= (chapterTotal || 1) - 1
+                    : store.currentPage >= pageTotal - 1"
                 @click="pageNext"
               >下一页 ›</button>
               <button class="nav-btn ghost" :disabled="store.currentChapter >= chapterTotal - 1" @click="store.nextChapter">下一章 ›</button>
@@ -417,7 +436,8 @@ async function onImport(file) {
   display: flex; flex-direction: column;
 }
 /* 图片型 PDF 是整幅原页，不做栏宽限制 */
-.stage-image .sheet { max-width: none; }
+.stage-image .sheet,
+.stage-slides .sheet { max-width: none; }
 .page-head, .page-foot {
   flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
   padding: 0 var(--pad-x, 46px);

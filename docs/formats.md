@@ -324,13 +324,13 @@ server/data/cache/<bookId>/slides.json    PPTX 预渲染结果
 
 ## 8 分阶段落地
 
-| 阶段 | 内容 | 可验证结果 |
+| 阶段 | 内容 | 状态 |
 | --- | --- | --- |
-| **P0 地基** | 格式嗅探、`rendition`/`blocks`/`meta` 迁移、磁盘上传、asset 路由与清理、编码探测、块渲染 | 现有 9 本书照常打开；GBK/Big5 TXT 不乱码 |
-| **P1 文本 + Word** | markdown-it 出块；mammoth + 图片落地 + 标题目录 | 导入 docx 能读、有目录、图片正常、主题生效 |
-| **P2 EPUB** | epub-ts 解析、XHTML 消毒、资源重写、FXL/CBZ → fixed、DRM 拒绝 | 导入 EPUB 能读，目录跳转、进度恢复、图片显示 |
-| **P3 PPT** | PPTXjs 预渲染、`SlidePane`、幻灯片目录、翻页 | 导入 pptx 能逐页看，缩放不变形，进度恢复 |
-| **P4 扩展** | `.doc/.ppt`（LibreOffice）、MOBI/AZW3（calibre）、DOCX 原样模式、EPUB 原生排版 | 按需开启，失败有清晰提示 |
+| **P0 地基** | 格式嗅探、`rendition`/`blocks`/`meta` 迁移、磁盘上传、asset 路由与清理、编码探测、块渲染 | ✅ 2026-11-27 |
+| **P1 文本 + Word** | markdown-it 出块；mammoth + 图片落地 + 标题目录 | ✅ 2026-11-27 |
+| **P2 EPUB** | 自研 OPF/NAV 解析、XHTML 消毒、资源重写、DRM 拒绝 | ✅ 2026-11-27 |
+| **P3 PPT** | PPTXjs 预渲染、`SlidePane`、幻灯片目录、翻页 | ✅ 2026-11-27 |
+| **P4 扩展** | `.doc/.ppt`（LibreOffice）、MOBI/AZW3（calibre）、DOCX 原样模式、EPUB 原生排版 | ⏳ 未开始 |
 
 每阶段结束都要：`npm run build` 通过 + 隔离库（3101/5174）跑全套 e2e + 该格式真实文件手动走一遍。
 
@@ -404,3 +404,50 @@ server/data/cache/<bookId>/slides.json    PPTX 预渲染结果
 asset 路由拒绝 `..` 与 `%2f` 穿越；删书清理缓存；旧书（无 blocks）渲染与分页不变。
 
 **尚未接入**：EPUB / DOCX / PPTX 的解析（P1–P3）。当前会明确拒绝而不是静默失败。
+
+### P1 文本 + Word（2026-11-27 已完成）
+
+| 改动 | 文件 | 说明 |
+| --- | --- | --- |
+| 依赖 | `server/package.json` | mammoth 1.13、markdown-it 15.0.3、cheerio 1.2 |
+| HTML→块 | `services/html-blocks.js` | 标题/段落/列表/引用/代码/表格/图片统一转块；图片 src 由调用方改写，改写失败整块丢弃；所有 html 片段过消毒白名单 |
+| 章节切分 | `services/sections.js` | 以最浅标题层级切章；标题前零散内容够 200 字单独成「前言」；无标题按 ~3000 字在块边界切 |
+| DOCX | `services/parsers/docx.js` | mammoth 出语义 HTML；`convertImage` 直接把图片写进 `cache/<id>/img/`；补中英文标题样式与列表样式映射；读 `docProps/core.xml` 取书名作者 |
+| Markdown | `services/parsers/md.js` | markdown-it 替换「剥标记」，代码块/列表/表格/外链图片全部保留；相对路径图片（单文件里读不到）直接丢弃 |
+| 元数据 | `services/metadata.js` | 新增 `embedded` / `preferEmbedded`：EPUB 与 Office 的内嵌书名优先于文件名，PDF 的 Info 字典仍按原规则 |
+
+### P2 EPUB（2026-11-27 已完成）
+
+自研解析（未引入 `@likecoin/epub-ts`，省 4.7MB 与 linkedom）：
+
+```
+ZIP → META-INF/container.xml → OPF（metadata/manifest/spine）
+    → 目录：nav.xhtml（EPUB3）→ toc.ncx（EPUB2）→ spine 顺序兜底
+    → 每个 spine 项：取 <body> → 消毒 → 相对图片按包内路径解析 → 落 cache → 块模型
+    → 一章 = 一个 spine 项
+```
+
+- `META-INF/encryption.xml`：只放行 IDPF / Adobe 字体混淆，其余判为 DRM 并拒绝（422）。
+- 章名优先用原书目录标签；spine 项开头同名的 `<h1>` 会从正文里摘掉，避免重复。
+- 偏离原计划：固定版式 EPUB（pre-paginated）V1 仍按重排处理，整页图以图片块呈现；
+  真正的固定页渲染留到 P4。
+
+### P3 PPT（2026-11-27 已完成）
+
+- `services/parsers/pptx.js`：`@meshesha/pptxjs` 的 `renderToHtml` 在导入时把每页渲染成 HTML/SVG，
+  合并「基础样式 + 本次生成类样式 + 静态样式表」写成 `cache/<id>/slides.json`
+  （`{ width, height, css, slides: [{ html, notes, hidden }] }`），经 asset 路由读取。
+- 一章 = 一页幻灯片：目录、进度、翻页、恢复位置全部复用现有机制，`rendition = 'slides'`。
+- 页标题取「字号最大的文本段」（标题占位符），比截取整页文本干净。
+- 客户端 `SlidePane.vue`：注入一次 CSS、`.pptxjs` 根容器内 v-html、按可用区域等比缩放（上限 1.35×），
+  一屏一页；不套阅读主题配色。
+- 已知局限：图表为 SVG 近似、SmartArt/艺术字、嵌入字体、动画与切换不还原。
+
+### 测试
+
+| 套件 | 覆盖 | 结果 |
+| --- | --- | --- |
+| `tests/formats.mjs` | 嗅探 / 编码 / 伪装文件 / asset 穿越 / 删书清理 | 22 项 |
+| `tests/documents.mjs` | DOCX（标题/列表/表格/图片/元数据）、EPUB（nav/消毒/图片/引用）、MD（代码/表格）、PPTX（页数/尺寸/CSS/HTML） | 41 项 |
+| `tests/make-samples.mjs` | 无依赖生成 `sample.docx / .epub / .md / .pptx` | — |
+| 回归 | e2e 93、home 43、nav 24、metadata 38、pdf-kind 18、import-quality 11、layout 13、toc 29 | 全过 |

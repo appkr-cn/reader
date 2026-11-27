@@ -41,6 +41,7 @@ const ASSET_MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bmp': 'image/bmp', '.avif': 'image/avif',
   '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
+  '.json': 'application/json',
   '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'video/mp4', '.webm': 'video/webm',
 };
 
@@ -131,17 +132,31 @@ function normalizeFileName(name) {
 
 router.post('/import', uploadSingle, async (req, res) => {
   const tmpPath = req.file?.path;
+  let createdId = null;
   try {
     if (!req.file) return res.status(400).json({ error: '未上传文件' });
     const originalname = normalizeFileName(req.file.originalname);
     const buffer = fs.readFileSync(tmpPath);
-    const parsed = await parseBook(buffer, originalname);
+    // id 先定：DOCX / EPUB 抽出的图片要直接落到 cache/<id>/，blocks 里存最终 asset URL
+    const id = crypto.randomUUID();
+    createdId = id;
+    const bookCache = path.join(cacheDir, id);
+    const writeAsset = (rel, data, contentType) => {
+      const abs = path.resolve(bookCache, rel);
+      if (!abs.startsWith(bookCache + path.sep)) throw new Error('资源路径非法');
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, data);
+      return `/api/books/${id}/asset/${String(rel).split(path.sep).join('/')}`;
+    };
+    const parsed = await parseBook(buffer, originalname, { bookId: id, writeAsset });
     const {
       chapters, toc, sourceType = 'text', pageCount = 0,
-      pdfInfo = null, firstPageText = '', rendition, meta = {},
+      pdfInfo = null, firstPageText = '', rendition, meta = {}, embedded = null,
     } = parsed;
-    const id = crypto.randomUUID();
-    const detected = extractMetadata({ fileName: originalname, pdfInfo, firstPageText });
+    const detected = extractMetadata({
+      fileName: originalname, pdfInfo, firstPageText, embedded,
+      preferEmbedded: ['docx', 'epub', 'pptx'].includes(parsed.format),
+    });
     const manualTitle = String(req.body.title || '').trim();
     const manualAuthor = String(req.body.author || '').trim();
     const title = manualTitle || detected.title || path.basename(originalname, path.extname(originalname));
@@ -179,8 +194,11 @@ router.post('/import', uploadSingle, async (req, res) => {
     });
   } catch (err) {
     if (tmpPath) fs.rmSync(tmpPath, { force: true });
+    // 解析中断时已经落盘的图片一并清掉，避免留下无主的 cache/<id>/
+    if (createdId) fs.rmSync(path.join(cacheDir, createdId), { recursive: true, force: true });
     const status = err.code === 'unsupported-format' ? 415
-      : (err.code === 'no-text-layer' || err.code === 'empty') ? 422 : 500;
+      : (err.code === 'no-text-layer' || err.code === 'empty' || err.code === 'drm' || err.code === 'broken') ? 422
+        : 500;
     res.status(status).json({ error: err.message || '导入失败', format: err.format || null });
   }
 });

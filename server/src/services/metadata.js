@@ -339,9 +339,12 @@ function fromContent(text) {
 
 // ---------------------------------------------------------------- 主入口
 
-function extractMetadata({ fileName = '', pdfInfo = null, firstPageText = '' } = {}) {
+function extractMetadata({ fileName = '', pdfInfo = null, firstPageText = '', embedded = null, preferEmbedded = false } = {}) {
   const fromName = parseFileName(fileName);
-  const fromInfo = pdfInfo ? fromPdfInfo(pdfInfo) : { title: '', author: '' };
+  // embedded：EPUB 的 dc:title / DOCX 的 docProps，和 PDF 的 Info 字典走同一套可信度规则
+  const fromInfo = embedded
+    ? { title: embedded.title || '', author: embedded.author || '' }
+    : pdfInfo ? fromPdfInfo(pdfInfo) : { title: '', author: '' };
   const fromText = fromContent(firstPageText);
 
   const fallbackTitle = path.basename(fileName, path.extname(fileName)) || '';
@@ -353,7 +356,12 @@ function extractMetadata({ fileName = '', pdfInfo = null, firstPageText = '' } =
   // 中文 PDF 的 Info.Title 常是 `P3`、章节名、别处笔记名，不能无条件相信。
   let title = nameTitle || infoTitle || fallbackTitle;
   let titleSource = nameTitle ? 'filename' : infoTitle ? 'metadata' : 'fallback';
-  if (infoTitle && (!nameTitle || isWeakTitle(nameTitle) || similarity(infoTitle, nameTitle) >= 0.5)) {
+  // EPUB 的 dc:title / DOCX 的 docProps 是书自己的名字，比文件名更权威；
+  // PDF 的 Info 字典则常常是垃圾（P3、untitled），仍按文件名优先。
+  if (preferEmbedded && infoTitle && !isWeakTitle(infoTitle)) {
+    title = infoTitle;
+    titleSource = 'metadata';
+  } else if (infoTitle && (!nameTitle || isWeakTitle(nameTitle) || similarity(infoTitle, nameTitle) >= 0.5)) {
     title = infoTitle;
     titleSource = 'metadata';
   }

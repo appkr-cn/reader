@@ -135,7 +135,7 @@ async function detectFormat(buffer, fileName) {
 const UNSUPPORTED_MESSAGE = {
   epub: '这是 EPUB 电子书。EPUB 解析将在下一阶段接入，当前版本还不能阅读。',
   docx: '这是 Word 文档（.docx）。Word 解析将在下一阶段接入，当前版本还不能阅读。',
-  pptx: '这是 PowerPoint 演示文稿（.pptx）。幻灯片解析将在下一阶段接入，当前版本还不能阅读。',
+  pptx: '这是 PowerPoint 演示文稿（.pptx），无法渲染其中的幻灯片。',
   xlsx: '这是 Excel 表格，阅读器暂不支持表格文件。',
   doc: '这是旧版 Word 格式（.doc）。请在 Word / WPS 里另存为 .docx 后再导入。',
   ppt: '这是旧版 PowerPoint 格式（.ppt）。请另存为 .pptx 后再导入。',

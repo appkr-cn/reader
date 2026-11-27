@@ -186,7 +186,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <input
           ref="fileInput"
           type="file"
-          accept=".pdf,.md,.markdown,.txt"
+          accept=".pdf,.txt,.md,.markdown,.docx,.epub,.pptx"
           aria-label="导入文件"
           @change="onFile"
         />

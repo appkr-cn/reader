@@ -86,10 +86,10 @@ async function main() {
     ['[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
     ['word/document.xml', '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>hi</w:t></w:r></w:p></w:body></w:document>'],
   ]);
+  // 魔数优先：文件名说 txt，内容说 docx，就按 docx 解析
   const fakeTxt = await upload(docx, '其实是word.txt');
-  check('伪装成 txt 的 docx 被识别', fakeTxt.status === 415, String(fakeTxt.status));
-  check('提示这是 Word 文档', /Word/.test(fakeTxt.data.error || ''), String(fakeTxt.data.error));
-  check('错误里带真实格式', fakeTxt.data.format === 'docx', String(fakeTxt.data.format));
+  check('伪装成 txt 的 docx 按 docx 处理', fakeTxt.status === 201 && fakeTxt.data.format === 'docx',
+    JSON.stringify({ status: fakeTxt.status, format: fakeTxt.data.format, error: fakeTxt.data.error }));
 
   // 4) EPUB
   const epub = await zipBuffer([
@@ -97,9 +97,10 @@ async function main() {
     ['META-INF/container.xml', '<?xml version="1.0"?><container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>'],
     ['OEBPS/content.opf', '<package><metadata><dc:title>x</dc:title></metadata></package>'],
   ]);
+  // 结构不完整的 EPUB（没有 spine）：403/422 都不能崩，要给明确说明
   const epubRes = await upload(epub, 'book.epub');
-  check('EPUB 被识别', epubRes.status === 415 && epubRes.data.format === 'epub', JSON.stringify(epubRes.data));
-  check('EPUB 给出明确说明', /EPUB/.test(epubRes.data.error || ''), String(epubRes.data.error));
+  check('残缺 EPUB 被明确拒绝', epubRes.status === 422, String(epubRes.status));
+  check('残缺 EPUB 说明原因', /EPUB|章节/.test(epubRes.data.error || ''), String(epubRes.data.error));
 
   // 5) RTF
   const rtf = await upload(Buffer.from('{\\rtf1\\ansi hello}'), 'book.rtf');

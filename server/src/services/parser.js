@@ -1,14 +1,17 @@
 const { parsePdf } = require('./parsers/pdf');
-const { parseMd } = require('./parsers/md');
 const { parseTxt } = require('./parsers/txt');
+const { parseMarkdown } = require('./parsers/md');
+const { parseDocx } = require('./parsers/docx');
+const { parseEpub } = require('./parsers/epub');
+const { parsePptx } = require('./parsers/pptx');
 const { layoutChapter } = require('./layout');
 const { buildToc } = require('./toc');
 const { blocksFromBody } = require('./blocks');
 const { decodeText } = require('./text-decoder');
 const { detectFormat, unsupportedMessage } = require('./detect');
 
-// 当前能真正解析成正文的格式。epub/docx/pptx 已在嗅探层识别，解析器随后续阶段接入。
-const SUPPORTED = new Set(['pdf', 'txt', 'md']);
+// 当前能解析的格式。pptx 在 P3 接入；doc/ppt 等旧格式给外部转换器提示。
+const SUPPORTED = new Set(['pdf', 'txt', 'md', 'docx', 'epub', 'pptx']);
 
 // 判断提取文本是否是可读正文，而非页码/点线等垃圾字符
 function assessQuality(text) {
@@ -40,7 +43,13 @@ function headOf(text) {
     .join('\n');
 }
 
-async function parseBook(buffer, fileName) {
+/**
+ * @param {Buffer} buffer 原文件
+ * @param {string} fileName 原始文件名（扩展名只作提示，真实格式看魔数）
+ * @param {{bookId?: string, writeAsset?: (rel: string, data: Buffer, type: string) => string}} ctx
+ *        writeAsset 由调用方提供：把包内资源写进 data/cache/<bookId>/ 并返回可访问 URL
+ */
+async function parseBook(buffer, fileName, ctx = {}) {
   const det = await detectFormat(buffer, fileName);
 
   // PDF 先分类：纯图片/扫描件走原样分页路径，有文字层走三段式重排路径
@@ -69,14 +78,35 @@ async function parseBook(buffer, fileName) {
 
   if (det.format === 'txt' || det.format === 'md') {
     const { text, encoding } = decodeText(buffer);
-    const raw = det.format === 'md' ? parseMd(text) : parseTxt(text);
-    return {
-      ...finishTextParse(raw, det.format, 0),
-      format: det.format,
-      pdfInfo: null,
-      firstPageText: headOf(text),
-      meta: { format: det.format, encoding, rendition: 'reflowable' },
-    };
+    if (det.format === 'txt') {
+      return {
+        ...finishTextParse(parseTxt(text), 'txt', 0),
+        format: 'txt',
+        pdfInfo: null,
+        firstPageText: headOf(text),
+        meta: { format: 'txt', encoding, rendition: 'reflowable' },
+      };
+    }
+    const parsed = parseMarkdown(text, { title: '' });
+    return finishStructured(parsed, 'md', { encoding });
+  }
+
+  if (det.format === 'docx') {
+    const parsed = await parseDocx(buffer, ctx);
+    return finishStructured(parsed, 'docx', {});
+  }
+
+  if (det.format === 'epub') {
+    const parsed = await parseEpub(buffer, ctx);
+    return finishStructured(parsed, 'epub', {});
+  }
+
+  if (det.format === 'pptx') {
+    const parsed = await parsePptx(buffer, ctx);
+    return finishStructured(parsed, 'pptx', {}, {
+      rendition: 'slides',
+      pageCount: parsed.meta?.slideCount || 0,
+    });
   }
 
   // 已识别但还不能解析：给出「这是什么、该怎么办」的明确说明
@@ -84,6 +114,30 @@ async function parseBook(buffer, fileName) {
   err.code = 'unsupported-format';
   err.format = det.format;
   throw err;
+}
+
+// 结构化格式（DOCX / EPUB / MD）：章节已经带 blocks，直接透传
+function finishStructured(parsed, format, extraMeta, opts = {}) {
+  const sections = parsed.sections || [];
+  if (!sections.length) {
+    const err = new Error('文件里没有可阅读的正文。');
+    err.code = 'empty';
+    throw err;
+  }
+  const rendition = opts.rendition || 'reflowable';
+  return {
+    format,
+    sourceType: format,
+    rendition,
+    chapters: sections,
+    toc: parsed.toc || [],
+    pageCount: opts.pageCount || 0,
+    pdfInfo: null,
+    firstPageText: '',
+    embedded: parsed.metadata || null,
+    assets: parsed.assets || [],
+    meta: { ...(parsed.meta || {}), ...extraMeta, rendition },
+  };
 }
 
 function finishTextParse(raw, sourceType, pageCount) {

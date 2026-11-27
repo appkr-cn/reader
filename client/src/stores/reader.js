@@ -76,6 +76,9 @@ export const useReaderStore = defineStore('reader', {
     isImageBook() {
       return this.rendition === 'fixed';
     },
+    isSlides() {
+      return this.rendition === 'slides';
+    },
     // 全书阅读进度 0-100：已完成章节 + 本章当前页占比
     overallProgress() {
       const total = this.chapters.length;

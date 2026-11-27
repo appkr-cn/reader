@@ -64,8 +64,16 @@
   判断是否按原页渲染；旧值 `pre-paginated` 由服务端归一为 `fixed`。
 - 章节正文优先按 `blocks` 渲染，`blocks` 为空才回退 `body` / `text`（旧书兼容）。
   块里的 `html` 字段必须来自服务端 `sanitize-html`，前端不得对未消毒内容用 `v-html`。
-- 解析产物只能通过 `GET /api/books/:id/asset/*` 提供：路径 `path.resolve` 后必须校验
-  仍在 `data/cache/<bookId>/` 内；删书时同步删除该目录。
+- 结构化格式（DOCX / EPUB / MD）统一走 `html-blocks.js → sections.js`：
+  先转块、再按标题切章，禁止每个格式各写一套正文结构。
+- 所有块里的 `html` 必须经过 `cleanInline` / `cleanBlockHtml`；图片 `src` 只能由
+  `ctx.writeAsset` 生成（`/api/books/<id>/asset/…`），不能把包内相对路径直接写进库。
+- PPTX 只在**导入时**预渲染（`@meshesha/pptxjs`），产物是 `cache/<id>/slides.json`；
+  客户端 `SlidePane` 只做 CSS 注入与等比缩放，**不得**在浏览器里再解析 pptx。
+  幻灯片 HTML 必须放进 `.pptxjs` 根容器，否则定位样式不生效。
+- 新增阅读形态要同时改三处：`rendition`（服务端归一）、`store.rendition` getter、
+  `ReaderView` 的渲染分支与底栏页码文案。
+- 新增/修改格式解析，必须补 `tests/make-samples.mjs` 的样本与 `tests/documents.mjs` 的断言。
 - 「发现」页书架是手风琴：整排书脊立在同一架面上，**静止时永远是整排竖排书脊，不得预览任何封面**。
   翻开纯粹由指针停留决定：指针进入某本 → 那本翻开；指针离开那本或离开书架 → 立刻收回。
   同一时刻只允许一本展开，其余书等比收窄让位（只过渡 `flex-basis`，不要再做三维旋转或绝对定位排布，
