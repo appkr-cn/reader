@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useReaderStore } from '../stores/reader';
 import SideNav from '../components/SideNav.vue';
 import HomePane from '../components/HomePane.vue';
@@ -13,7 +13,11 @@ const isImage = computed(() => store.isImageBook);
 
 const layoutOpen = ref(false);
 const manageOpen = ref(false);
+/* 沉浸：只让工具条淡出，占位全部保留，正文尺寸与分页完全不动。
+   edgePeek 是指针贴到窗口上 / 下边缘时临时唤出工具条，不改变尺寸。 */
 const chromeHidden = ref(false);
+const edgePeek = ref(false);
+const chromeDim = computed(() => chromeHidden.value && !edgePeek.value);
 const pdfPages = ref(0);
 
 const editTitle = ref('');
@@ -70,10 +74,31 @@ function onMeasured() {
 }
 
 // 沉浸模式：点正文空白处收起/展开工具条；有选中文字时不触发
+let peekLockUntil = 0;
 function onStageClick(e) {
   if (e.target.closest('button, input, a, .no-immersive')) return;
   if (window.getSelection()?.toString()) return;
   chromeHidden.value = !chromeHidden.value;
+  edgePeek.value = false;
+  // 刚点完的那一小会儿别让边缘热区又把工具条弹回来
+  peekLockUntil = Date.now() + 320;
+}
+
+/* 边缘唤出：沉浸状态下指针贴到窗口最上 / 最下沿就把工具条淡入。
+   热区高度按顶栏(44) / 底栏(约 70) 留一点余量，指针离开即收起。 */
+const HOT_TOP = 48;
+const HOT_BOTTOM = 80;
+function onWindowPointerMove(e) {
+  if (!chromeHidden.value) {
+    if (edgePeek.value) edgePeek.value = false;
+    return;
+  }
+  if (Date.now() < peekLockUntil) return;
+  const peek = e.clientY <= HOT_TOP || e.clientY >= window.innerHeight - HOT_BOTTOM;
+  if (peek !== edgePeek.value) edgePeek.value = peek;
+}
+function onWindowPointerLeave() {
+  edgePeek.value = false;
 }
 
 function setFlow(f) { store.updateSetting('flow', f); }
@@ -111,9 +136,16 @@ async function doRemoveBook() {
 }
 
 onMounted(async () => {
+  window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
+  document.addEventListener('pointerleave', onWindowPointerLeave);
   await store.init();
   // 便于直接分享发现页：/?view=home；默认进入书架宫格
   if (new URLSearchParams(window.location.search).get('view') === 'home') store.goLibrary('discover');
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('pointermove', onWindowPointerMove);
+  document.removeEventListener('pointerleave', onWindowPointerLeave);
 });
 
 async function onImport(file) {
@@ -147,14 +179,20 @@ async function onImport(file) {
     <main class="main">
       <HomePane v-if="store.libraryActive" @import="onImport" @home="store.goLibrary('grid')" />
 
-      <section v-else class="reader" :class="{ 'chrome-hidden': chromeHidden }">
+      <section v-else class="reader" :class="{ 'chrome-hidden': chromeDim }">
         <header class="topbar">
           <button class="tb icon back" title="返回书架" aria-label="返回书架" @click="store.goLibrary('grid')">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 4.5h6v6H4zM14 4.5h6v6h-6zM4 13.5h6v6H4zM14 13.5h6v6h-6z" />
+            <svg class="iso" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19 12H6M12 6l-6 6 6 6" />
             </svg>
           </button>
-          <button class="tb icon toc-btn" :class="{ on: tocOpen }" title="目录" @click="toggleToc">☰</button>
+          <span class="sep" aria-hidden="true" />
+          <button class="tb icon toc-btn" :class="{ on: tocOpen }" title="目录" aria-label="目录" @click="toggleToc">
+            <svg class="iso" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+            <span class="toc-txt">目录</span>
+          </button>
           <div class="book-name" :title="book?.title">{{ book?.title }}</div>
           <span class="spacer" />
           <div v-if="!isImage" class="seg">
@@ -180,7 +218,7 @@ async function onImport(file) {
           />
 
           <section class="stage" @click="onStageClick">
-            <div v-if="!chromeHidden" class="page-head">
+            <div class="page-head">
               <span>{{ book?.title }}</span>
               <span>{{ store.chapterTitle }}</span>
             </div>
@@ -204,7 +242,7 @@ async function onImport(file) {
               @measured="onMeasured"
             />
 
-            <div v-if="!chromeHidden" class="page-foot">
+            <div class="page-foot">
               <span>{{ footLeft }}</span>
               <span>{{ footRight }}</span>
             </div>
@@ -322,15 +360,15 @@ async function onImport(file) {
 /* 顶栏 */
 .topbar {
   flex: 0 0 auto; height: 44px; display: flex; align-items: center; gap: 8px;
-  padding: 0 14px; border-bottom: 1px solid var(--border); background: var(--bg-panel);
-  transition: margin-top 0.24s ease, opacity 0.2s;
+  padding: 0 14px; border-bottom: 1px solid var(--border); background-color: var(--bg-panel);
+  transition: opacity 0.18s ease, background-color 0.18s ease, border-bottom-color 0.18s ease;
 }
 .book-name {
   font-size: 13px; font-weight: 600; max-width: 260px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .spacer { flex: 1; }
-.sep { width: 1px; height: 16px; background: var(--border); }
+.sep { flex: 0 0 auto; width: 1px; height: 16px; background: var(--border); }
 .tb {
   border: 1px solid var(--border); background: transparent; color: var(--text-muted);
   border-radius: 6px; padding: 4px 9px; font-size: 12px; cursor: pointer;
@@ -339,7 +377,18 @@ async function onImport(file) {
 .tb.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .tb.icon { width: 30px; padding: 4px 0; text-align: center; }
 .tb svg { width: 13px; height: 13px; fill: currentColor; vertical-align: -1px; }
-.tb.back { margin-right: 2px; }
+/* 线性图标：返回箭头与目录三横线统一描边风格 */
+.tb svg.iso {
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.back svg.iso { width: 15px; height: 15px; }
+/* 目录按钮：宽屏带文字，窄屏只留图标 */
+.tb.icon.toc-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  width: auto; padding: 4px 9px;
+}
+.toc-txt { font-size: 12px; line-height: 1; }
 .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .seg button {
   border: 0; background: transparent; color: var(--text-muted);
@@ -355,6 +404,7 @@ async function onImport(file) {
 .page-head, .page-foot {
   flex: 0 0 auto; height: 26px; display: flex; align-items: center; justify-content: space-between;
   padding: 0 26px; font-size: 10.5px; color: var(--text-muted); letter-spacing: 0.4px;
+  transition: opacity 0.18s ease;
 }
 .page-head { padding-top: 6px; }
 .page-head span, .page-foot span {
@@ -363,9 +413,9 @@ async function onImport(file) {
 
 /* 底栏 */
 .bottombar {
-  flex: 0 0 auto; padding: 8px 20px 10px; background: var(--bg-panel);
+  flex: 0 0 auto; padding: 8px 20px 10px; background-color: var(--bg-panel);
   border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px;
-  transition: margin-bottom 0.24s ease, opacity 0.2s;
+  transition: opacity 0.18s ease, background-color 0.18s ease, border-top-color 0.18s ease;
 }
 .progress-row { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text-muted); }
 .progress-row .value { color: var(--text-main); font-variant-numeric: tabular-nums; }
@@ -382,9 +432,18 @@ async function onImport(file) {
 .nav-btn.ghost { border-color: transparent; }
 .page-indicator { font-size: 12px; color: var(--text-muted); min-width: 126px; text-align: center; }
 
-/* 沉浸：收起顶栏与底栏（保留正文） */
-.chrome-hidden .topbar { margin-top: -44px; opacity: 0; pointer-events: none; }
-.chrome-hidden .bottombar { margin-bottom: -64px; opacity: 0; pointer-events: none; }
+/* 沉浸：工具条只淡出，占位与边框宽度全部保留 —— 正文尺寸恒定，不触发重新分页。
+   注意别用 margin / v-if / display:none 收起，那会让 stage 高度变化、正文重排跳页。 */
+.chrome-hidden .topbar {
+  opacity: 0; pointer-events: none;
+  background-color: transparent; border-bottom-color: transparent;
+}
+.chrome-hidden .bottombar {
+  opacity: 0; pointer-events: none;
+  background-color: transparent; border-top-color: transparent;
+}
+.chrome-hidden .page-head,
+.chrome-hidden .page-foot { opacity: 0; }
 
 /* 浮层 */
 .pop {
@@ -441,4 +500,10 @@ async function onImport(file) {
 @keyframes import-spin { to { transform: rotate(360deg); } }
 .import-hint { font-size: 14px; color: var(--text-main); }
 .import-sub { margin-top: 8px; font-size: 12px; color: var(--text-muted); }
+
+/* 窄屏顶栏挤：目录只留图标，给书名让出宽度 */
+@media (max-width: 1024px) {
+  .tb.icon.toc-btn { width: 30px; padding: 4px 0; }
+  .toc-txt { display: none; }
+}
 </style>

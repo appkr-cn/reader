@@ -208,14 +208,56 @@ async function main() {
   await page.locator('.seg button', { hasText: '双页' }).click();
   await page.waitForTimeout(400);
 
-  // 沉浸模式
-  await page.locator('.page-head').click();
-  await page.waitForTimeout(350);
-  check('沉浸模式收起工具栏', await page.locator('.reader').evaluate(el => el.classList.contains('chrome-hidden')));
-  check('沉浸模式隐藏页眉页脚', await page.locator('.page-head, .page-foot').count() === 0);
+  // 沉浸模式：工具条只淡出，正文尺寸与分页完全不动
+  const stageMetrics = () => page.evaluate(() => {
+    const stage = document.querySelector('.stage').getBoundingClientRect();
+    const cols = document.querySelector('.page-columns');
+    return {
+      h: Math.round(stage.height * 100) / 100,
+      w: Math.round(stage.width * 100) / 100,
+      cols: cols ? cols.scrollWidth : 0,
+      transform: cols ? cols.style.transform : '',
+      label: document.querySelector('.page-indicator').textContent.trim(),
+    };
+  });
+  const mBefore = await stageMetrics();
   await page.locator('.stage').click({ position: { x: 140, y: 140 } });
-  await page.waitForTimeout(350);
+  await page.waitForTimeout(400);
+  check('沉浸模式收起工具栏', await page.locator('.reader').evaluate(el => el.classList.contains('chrome-hidden')));
+  check('沉浸时顶栏淡出但仍占位', await page.locator('.topbar').evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return getComputedStyle(el).opacity === '0' && r.height >= 43.5;
+  }));
+  check('沉浸时页眉页脚保留占位', await page.locator('.page-head, .page-foot').count() === 2);
+  const mHidden = await stageMetrics();
+  check('沉浸不改变正文尺寸', mBefore.h === mHidden.h && mBefore.w === mHidden.w,
+    `${mBefore.h}x${mBefore.w} -> ${mHidden.h}x${mHidden.w}`);
+  check('沉浸不触发重新分页', mBefore.cols === mHidden.cols && mBefore.transform === mHidden.transform,
+    `${mBefore.cols}/${mBefore.transform} -> ${mHidden.cols}/${mHidden.transform}`);
+  check('沉浸不跳页', mBefore.label === mHidden.label, `${mBefore.label} -> ${mHidden.label}`);
+
+  // 边缘唤出：指针贴窗口上沿，工具条淡入，尺寸依旧不变
+  await page.mouse.move(700, 6, { steps: 3 });
+  await page.waitForTimeout(320);
+  check('指针贴上沿唤出工具栏', await page.locator('.topbar').evaluate(el => getComputedStyle(el).opacity === '1'));
+  const mPeek = await stageMetrics();
+  check('唤出时正文尺寸仍不变', mPeek.h === mBefore.h && mPeek.transform === mBefore.transform,
+    `${mBefore.h}/${mBefore.transform} -> ${mPeek.h}/${mPeek.transform}`);
+  await page.mouse.move(700, 420, { steps: 4 });
+  await page.waitForTimeout(320);
+  check('指针离开上沿再收起', await page.locator('.topbar').evaluate(el => getComputedStyle(el).opacity === '0'));
+
+  await page.locator('.stage').click({ position: { x: 140, y: 140 } });
+  await page.waitForTimeout(400);
   check('再次点击正文恢复工具栏', await page.locator('.reader').evaluate(el => !el.classList.contains('chrome-hidden')));
+  const mBack = await stageMetrics();
+  check('恢复后正文尺寸不变', mBack.h === mBefore.h && mBack.transform === mBefore.transform,
+    `${mBefore.h}/${mBefore.transform} -> ${mBack.h}/${mBack.transform}`);
+
+  // 顶栏图标：返回是箭头，目录带文字，两者之间有分隔线
+  check('返回按钮改用箭头图标', await page.locator('.topbar .back svg path').getAttribute('d') === 'M19 12H6M12 6l-6 6 6 6');
+  check('返回与目录之间有分隔线', await page.locator('.topbar .back + .sep').count() === 1);
+  check('目录按钮带文字标签', (await page.locator('.toc-txt').textContent()).trim() === '目录');
 
   // 侧栏折叠 + 图标 + 浮层
   await page.locator('.collapse-btn').click();
