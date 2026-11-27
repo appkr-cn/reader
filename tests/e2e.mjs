@@ -224,8 +224,15 @@ async function main() {
   check('折叠态无文字分类名', await page.locator('.cat-item .cat-name').count() === 0);
   await page.locator('.cat-item').first().hover();
   await page.waitForTimeout(300);
-  const popOpacity = await page.locator('.cat-popover').first().evaluate(el => getComputedStyle(el).opacity);
-  check('hover 浮出分类名', Number(popOpacity) > 0.9, popOpacity);
+  // 折叠提示改为 teleport 到 body 的 .nav-tip，不再被侧栏 overflow 裁剪
+  await page.waitForSelector('.nav-tip', { timeout: 4000 });
+  const tipInfo = await page.locator('.nav-tip').first().evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const side = document.querySelector('.side').getBoundingClientRect();
+    return { text: el.textContent, left: r.left, sideRight: side.right, z: Number(getComputedStyle(el).zIndex) };
+  });
+  check('hover 浮出分类名', tipInfo.text.length > 0, JSON.stringify(tipInfo));
+  check('浮层不被侧栏裁剪且层级最高', tipInfo.left >= tipInfo.sideRight && tipInfo.z >= 1000, JSON.stringify(tipInfo));
   await page.locator('.collapse-btn').click();
   check('侧栏展开生效', await page.locator('.side.collapsed').count() === 0);
 

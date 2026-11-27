@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
 
 const props = defineProps({
   categories: { type: Array, required: true },
@@ -7,10 +7,21 @@ const props = defineProps({
   collapsed: { type: Boolean, default: false },
   discoverActive: { type: Boolean, default: false },
 });
-const emit = defineEmits(['select', 'home', 'toggle', 'add', 'reorder']);
+const emit = defineEmits(['select', 'home', 'toggle', 'add', 'reorder', 'rename', 'remove']);
 
 const newName = ref('');
 const showAdd = ref(false);
+const addInput = ref(null);
+
+// 分类行内操作：⋯ 展开操作条，重命名走行内输入
+const openOpsId = ref(null);
+const editingId = ref(null);
+const editName = ref('');
+const editInput = ref(null);
+
+// 折叠态提示：挂到 body，避免被侧栏 overflow 裁剪
+const tip = ref(null);
+const tipStyle = computed(() => (tip.value ? { left: `${tip.value.x}px`, top: `${tip.value.y}px` } : null));
 
 const ICONS = [
   'M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z M13 4h5.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H13z',
@@ -38,6 +49,58 @@ function move(index, delta) {
   [ids[index], ids[target]] = [ids[target], ids[index]];
   emit('reorder', ids);
 }
+
+function showTip(event, label) {
+  if (!props.collapsed) return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  const side = event.currentTarget.closest('.side')?.getBoundingClientRect();
+  tip.value = { label, x: (side ? side.right : rect.right) + 12, y: rect.top + rect.height / 2 };
+}
+function hideTip() { tip.value = null; }
+
+function toggleOps(id) {
+  editingId.value = null;
+  openOpsId.value = openOpsId.value === id ? null : id;
+}
+function closeOps() { openOpsId.value = null; }
+
+function startRename(cat) {
+  openOpsId.value = null;
+  editingId.value = cat.id;
+  editName.value = cat.name;
+  nextTick(() => {
+    editInput.value?.focus();
+    editInput.value?.select();
+  });
+}
+function bindEdit(el) { if (el) editInput.value = el; }
+
+function commitRename() {
+  const id = editingId.value;
+  if (id == null) return;
+  const next = editName.value.trim();
+  const old = props.categories.find(c => c.id === id)?.name;
+  editingId.value = null;
+  if (!next || next === old) return;
+  emit('rename', { id, name: next });
+}
+function cancelRename() { editingId.value = null; }
+
+function askRemove(cat) {
+  openOpsId.value = null;
+  emit('remove', cat);
+}
+
+// 折叠态点「＋」：展开侧栏并直接进入新建输入
+function addFromCollapsed() {
+  hideTip();
+  emit('toggle');
+  showAdd.value = true;
+  nextTick(() => addInput.value?.focus());
+}
+
+onMounted(() => document.addEventListener('click', closeOps));
+onBeforeUnmount(() => document.removeEventListener('click', closeOps));
 </script>
 
 <template>
@@ -66,8 +129,10 @@ function move(index, delta) {
       <button
         class="cat-item discover-item"
         :class="{ active: discoverActive, 'icon-mode': collapsed }"
-        title="发现（3D 书架）"
-        @click="emit('home')"
+        :title="collapsed ? undefined : '发现（3D 书架）'"
+        @click="openOpsId = null; emit('home')"
+        @mouseenter="showTip($event, '发现')"
+        @mouseleave="hideTip"
       >
         <span v-if="!collapsed" class="cat-no">00</span>
         <span v-if="!collapsed" class="cat-name">发现</span>
@@ -76,44 +141,101 @@ function move(index, delta) {
             <circle cx="12" cy="12" r="8.5" />
             <path d="M15.5 8.5l-2 5-5 2 2-5z" />
           </svg>
-          <span class="cat-popover">发现</span>
         </span>
       </button>
+
+      <template v-for="(cat, i) in categories" :key="cat.id">
+        <!-- 重命名：整行换成输入框，避免嵌套交互元素 -->
+        <div v-if="editingId === cat.id" class="cat-edit">
+          <input
+            :ref="bindEdit"
+            v-model="editName"
+            maxlength="24"
+            aria-label="分类名称"
+            @keyup.enter="commitRename"
+            @keyup.esc="cancelRename"
+            @blur="commitRename"
+          />
+          <button class="cat-edit-save" @mousedown.prevent="commitRename">保存</button>
+        </div>
+
+        <button
+          v-else
+          class="cat-item"
+          :class="{ active: cat.id === activeId && !discoverActive, 'icon-mode': collapsed, 'ops-open': openOpsId === cat.id }"
+          :title="collapsed ? undefined : cat.name"
+          @click="openOpsId = null; emit('select', cat.id)"
+          @mouseenter="showTip($event, cat.name)"
+          @mouseleave="hideTip"
+        >
+          <span v-if="!collapsed" class="cat-no">{{ pad(i + 1) }}</span>
+          <span v-if="!collapsed" class="cat-name">{{ cat.name }}</span>
+          <span v-else class="cat-icon-wrap">
+            <svg class="cat-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path :d="iconPath(i)" />
+            </svg>
+          </span>
+          <span
+            v-if="!collapsed && cat.id !== 1"
+            class="cat-more"
+            role="button"
+            tabindex="-1"
+            :aria-expanded="openOpsId === cat.id"
+            title="分类操作"
+            @click.stop="toggleOps(cat.id)"
+          >⋯</span>
+        </button>
+
+        <!-- 操作条：列表内展开，不走浮层，避免被滚动容器裁剪 -->
+        <div v-if="!collapsed && openOpsId === cat.id" class="cat-ops" @click.stop>
+          <button class="wide" @click="startRename(cat)">重命名</button>
+          <button class="wide danger" @click="askRemove(cat)">删除</button>
+          <span class="ops-sep" aria-hidden="true"></span>
+          <button class="sq" :disabled="i === 0" title="上移" aria-label="上移" @click="move(i, -1)">↑</button>
+          <button class="sq" :disabled="i === categories.length - 1" title="下移" aria-label="下移" @click="move(i, 1)">↓</button>
+        </div>
+      </template>
+
+      <!-- 折叠态的新建入口：与图标同排，无分隔线 -->
       <button
-        v-for="(cat, i) in categories"
-        :key="cat.id"
-        class="cat-item"
-        :class="{ active: cat.id === activeId && !discoverActive, 'icon-mode': collapsed }"
-        :title="cat.name"
-        @click="emit('select', cat.id)"
+        v-if="collapsed"
+        class="cat-item icon-mode add-icon"
+        aria-label="新建分类"
+        @click="addFromCollapsed"
+        @mouseenter="showTip($event, '新建分类')"
+        @mouseleave="hideTip"
       >
-        <span v-if="!collapsed" class="cat-no">{{ pad(i + 1) }}</span>
-        <span v-if="!collapsed" class="cat-name">{{ cat.name }}</span>
-        <span v-else class="cat-icon-wrap">
+        <span class="cat-icon-wrap">
           <svg class="cat-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path :d="iconPath(i)" />
+            <path d="M12 5v14M5 12h14" />
           </svg>
-          <span class="cat-popover">{{ cat.name }}</span>
-        </span>
-        <span v-if="!collapsed" class="cat-move">
-          <i @click.stop="move(i, -1)" title="上移">↑</i>
-          <i @click.stop="move(i, 1)" title="下移">↓</i>
         </span>
       </button>
     </nav>
 
     <div v-if="!collapsed" class="side-add">
       <template v-if="showAdd">
-        <input v-model="newName" placeholder="分类名" aria-label="新分类名称" @keyup.enter="add" />
+        <input
+          ref="addInput"
+          v-model="newName"
+          maxlength="24"
+          placeholder="分类名"
+          aria-label="新分类名称"
+          @keyup.enter="add"
+          @keyup.esc="showAdd = false"
+        />
         <button @click="add">确定</button>
       </template>
       <button v-else class="add-btn" @click="showAdd = true">
         <span aria-hidden="true">＋</span> 新建分类
       </button>
     </div>
-
-    <div v-else class="collapsed-foot" title="展开后可新建分类">+</div>
   </aside>
+
+  <!-- 折叠态提示：teleport 到 body，z-index 独立，不被侧栏裁剪 -->
+  <Teleport to="body">
+    <div v-if="tip" class="nav-tip" :style="tipStyle">{{ tip.label }}</div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -225,7 +347,7 @@ function move(index, delta) {
   flex: 1;
   padding: 6px 10px;
   overflow-y: auto;
-  overflow-x: visible;
+  overflow-x: hidden;
 }
 .cat-item {
   position: relative;
@@ -259,6 +381,7 @@ function move(index, delta) {
   width: 2px;
   background: var(--app-accent);
 }
+.cat-item.ops-open { background: var(--app-panel); border-color: var(--app-line-strong); color: var(--app-ink); }
 .cat-no {
   font-family: var(--app-mono);
   font-size: 9px;
@@ -267,7 +390,7 @@ function move(index, delta) {
   flex: 0 0 16px;
 }
 .cat-item.active .cat-no { color: var(--app-accent-strong); }
-.cat-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .discover-item {
   margin-bottom: 7px;
   padding-bottom: 11px;
@@ -276,26 +399,105 @@ function move(index, delta) {
   font-weight: 600;
 }
 .discover-item.active { border-bottom-color: var(--app-line); }
-.cat-move {
-  display: flex;
-  gap: 2px;
-  opacity: 0;
-  transition: opacity 0.16s;
-}
-.cat-item:hover .cat-move { opacity: 1; }
-.cat-move i {
-  font-style: normal;
-  width: 16px;
-  height: 16px;
+
+/* 行内「⋯」：hover 或展开时才显形 */
+.cat-more {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--app-line);
   border-radius: 2px;
   color: var(--app-dim);
-  font-size: 9px;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.16s, color 0.16s, background 0.16s;
 }
-.cat-move i:hover { color: var(--app-ink); border-color: var(--app-line-strong); }
+.cat-item:hover .cat-more,
+.cat-item.ops-open .cat-more,
+.cat-more:focus-visible { opacity: 1; }
+.cat-more:hover { color: var(--app-ink); background: var(--app-bg-2); }
+
+/* 操作条 */
+.cat-ops {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: -1px 0 4px;
+  padding: 5px 4px 5px 16px;
+  animation: ops-in 0.16s var(--app-ease);
+}
+.ops-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 14px;
+  background: var(--app-line);
+  margin: 0 2px;
+}
+@keyframes ops-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.cat-ops button {
+  padding: 5px 6px;
+  border: 1px solid var(--app-line);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--app-muted);
+  font-family: var(--app-mono);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.16s, border-color 0.16s, background 0.16s;
+}
+.cat-ops button.wide { flex: 1 1 auto; }
+.cat-ops button.sq { flex: 0 0 22px; padding: 5px 0; font-size: 10px; }
+.cat-ops button:hover:not(:disabled) {
+  color: var(--app-ink);
+  border-color: var(--app-line-strong);
+  background: var(--app-panel);
+}
+.cat-ops button:disabled { opacity: 0.34; cursor: not-allowed; }
+.cat-ops button.danger:hover:not(:disabled) { color: #c0392b; border-color: currentColor; }
+html[data-ui="dark"] .cat-ops button.danger:hover:not(:disabled) { color: #ff7a68; }
+
+/* 重命名输入行 */
+.cat-edit {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 4px;
+  padding: 3px 3px 3px 4px;
+  border: 1px solid var(--app-accent-line);
+  border-radius: 2px;
+  background: var(--app-panel);
+}
+.cat-edit input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--app-ink);
+  font-family: var(--app-sans);
+  font-size: 13px;
+  padding: 4px 2px;
+  outline: none;
+}
+.cat-edit-save {
+  flex: 0 0 auto;
+  padding: 4px 7px;
+  border: 1px solid var(--app-line);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--app-muted);
+  font-family: var(--app-mono);
+  font-size: 9px;
+  cursor: pointer;
+}
+.cat-edit-save:hover { color: var(--app-ink); border-color: var(--app-line-strong); }
 
 /* 新建分类 */
 .side-add {
@@ -339,7 +541,7 @@ function move(index, delta) {
   border-style: dashed !important;
 }
 
-/* 折叠态 */
+/* 折叠态：纯图标，无分隔线 */
 .cat-item.icon-mode { justify-content: center; padding: 10px 0; gap: 0; }
 .cat-item.icon-mode.active::before { top: 4px; bottom: 4px; }
 .cat-icon-wrap { position: relative; display: flex; align-items: center; justify-content: center; }
@@ -354,31 +556,29 @@ function move(index, delta) {
   transition: transform 0.18s var(--app-ease);
 }
 .cat-item:hover .cat-icon { transform: scale(1.12); }
-.cat-popover {
-  position: absolute;
-  left: 40px;
-  top: 50%;
-  transform: translateY(-50%) translateX(-4px);
-  background: var(--app-panel);
-  color: var(--app-ink);
+.add-icon { color: var(--app-dim); }
+.add-icon:hover { color: var(--app-ink); }
+
+/* 折叠态浮层：fixed 定位在 body 下，超出侧栏也不裁剪 */
+.nav-tip {
+  position: fixed;
+  z-index: 9999;
+  transform: translateY(-50%);
+  padding: 6px 10px;
   border: 1px solid var(--app-line-strong);
   border-radius: 2px;
-  padding: 6px 11px;
-  font-size: 11px;
-  white-space: nowrap;
+  background: var(--app-panel);
+  color: var(--app-ink);
   box-shadow: var(--app-shadow);
-  opacity: 0;
+  font-family: var(--app-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
   pointer-events: none;
-  transition: opacity 0.15s, transform 0.15s;
-  z-index: 30;
+  animation: tip-in 0.12s var(--app-ease);
 }
-.cat-item:hover .cat-popover { opacity: 1; transform: translateY(-50%) translateX(0); }
-.collapsed-foot {
-  text-align: center;
-  padding: 10px;
-  border-top: 1px solid var(--app-line);
-  color: var(--app-dim);
-  font-size: 16px;
-  cursor: default;
+@keyframes tip-in {
+  from { opacity: 0; transform: translateY(-50%) translateX(-4px); }
+  to { opacity: 1; transform: translateY(-50%) translateX(0); }
 }
 </style>

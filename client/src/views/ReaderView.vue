@@ -17,7 +17,6 @@ const chromeHidden = ref(false);
 const pdfPages = ref(0);
 
 const editTitle = ref('');
-const editCatName = ref('');
 
 const flow = computed(() => store.settings.flow || 'paginated');
 const doublePage = computed(() => !!store.settings.doublePage);
@@ -84,18 +83,21 @@ function toggleToc() { store.updateSetting('tocOpen', !tocOpen.value); }
 function openLayout() { layoutOpen.value = !layoutOpen.value; manageOpen.value = false; }
 function openManage() {
   editTitle.value = book.value?.title || '';
-  const cat = store.categories.find(c => c.id === store.activeCategoryId);
-  editCatName.value = cat && cat.id !== 1 ? cat.name : '';
   manageOpen.value = !manageOpen.value;
   layoutOpen.value = false;
 }
 
-function moveCategory(index, delta) {
-  const ids = store.categories.map(c => c.id);
-  const target = index + delta;
-  if (target < 0 || target >= ids.length) return;
-  [ids[index], ids[target]] = [ids[target], ids[index]];
-  return store.reorderCategories(ids);
+// 侧栏分类操作
+function onRenameCategory({ id, name }) {
+  return store.renameCategory(id, name);
+}
+async function onRemoveCategory(cat) {
+  const count = store.books.filter(b => b.categoryId === cat.id).length;
+  const msg = count
+    ? `删除分类「${cat.name}」？该分类下 ${count} 本书会移到「全部书籍」，文件不会被删除。`
+    : `删除分类「${cat.name}」？`;
+  if (!window.confirm(msg)) return;
+  await store.removeCategory(cat.id);
 }
 
 async function doRenameBook() {
@@ -105,18 +107,6 @@ async function doRenameBook() {
 async function doRemoveBook() {
   if (!book.value || !confirm(`确定删除《${book.value.title}》？`)) return;
   await store.removeBook(book.value.id);
-  manageOpen.value = false;
-}
-async function doRenameCategory() {
-  const id = store.activeCategoryId;
-  if (id === 1 || !editCatName.value.trim()) return;
-  await store.renameCategory(id, editCatName.value.trim());
-}
-async function doRemoveCategory() {
-  const id = store.activeCategoryId;
-  if (id === 1) return;
-  if (!confirm('确定删除当前分类？该分类下的书籍会移到「全部书籍」。')) return;
-  await store.removeCategory(id);
   manageOpen.value = false;
 }
 
@@ -150,6 +140,8 @@ async function onImport(file) {
       @toggle="store.updateSetting('sidebarCollapsed', !store.settings.sidebarCollapsed)"
       @add="store.addCategory"
       @reorder="store.reorderCategories"
+      @rename="onRenameCategory"
+      @remove="onRemoveCategory"
     />
 
     <main class="main">
@@ -306,22 +298,7 @@ async function onImport(file) {
           <button class="danger" @click="doRemoveBook">删除</button>
         </div>
       </div>
-      <div class="pop-sec">
-        <div class="pop-label">当前分类（可排序）</div>
-        <div class="pop-row">
-          <input v-model="editCatName" :disabled="store.activeCategoryId === 1" placeholder="分类名（全部书籍不可改）">
-          <button :disabled="store.activeCategoryId === 1" @click="doRenameCategory">重命名</button>
-          <button class="danger" :disabled="store.activeCategoryId === 1" @click="doRemoveCategory">删除</button>
-        </div>
-        <div class="cat-order">
-          <span v-for="(c, i) in store.categories" :key="c.id" class="cat-tag">
-            {{ c.name }}
-            <button :disabled="i === 0" @click="moveCategory(i, -1)">↑</button>
-            <button :disabled="i === store.categories.length - 1" @click="moveCategory(i, 1)">↓</button>
-          </span>
-        </div>
-      </div>
-      <p class="pop-note">删除书籍会同时移除已缓存的骨架与原文；进度自动保存。</p>
+      <p class="pop-note">分类的重命名、排序与删除已移到左侧导航：鼠标移到分类行，点右侧「⋯」。删除书籍会同时移除已缓存的骨架与原文；进度自动保存。</p>
     </div>
 
     <div v-if="store.loading" class="loading">加载中…</div>
@@ -446,13 +423,6 @@ async function onImport(file) {
 .pop button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .pop button.danger:hover:not(:disabled) { border-color: #c0392b; color: #c0392b; }
 .pop button:disabled { opacity: 0.4; cursor: default; }
-.cat-order { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.cat-tag {
-  display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-muted);
-  border: 1px solid var(--border); border-radius: 999px; padding: 2px 4px 2px 9px;
-}
-.cat-tag button { padding: 0 3px !important; border: 0 !important; font-size: 11px !important; }
-
 .loading { position: absolute; top: 56px; right: 16px; font-size: 12px; color: var(--text-muted); }
 .import-overlay {
   position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
