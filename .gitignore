@@ -3,6 +3,8 @@ dist/
 server/data/*.db
 server/data/*.db-*
 server/data/uploads/*
+server/data/cache/
+server/data/tmp/
 !server/data/uploads/.gitkeep
 server/src/data/
 tests/fixtures/
