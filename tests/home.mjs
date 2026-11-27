@@ -60,13 +60,22 @@ async function main() {
   await page.waitForSelector('.cover-card', { timeout: 8000 });
   check('返回书架宫格', await page.locator('.cover-card').count() >= 3 && await page.locator('.reader').count() === 0);
 
-  // 3) 发现页：3D 书架
+  // 3) 发现页：手风琴书架
   await page.locator('.dock button', { hasText: '发现' }).click();
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
-  check('3D 书架渲染', await page.locator('.shelf-book').count() >= 3);
-  check('书架有一本居中选中', await page.locator('.shelf-book.active').count() === 1);
+  check('书架渲染', await page.locator('.shelf-book').count() >= 3);
+  check('书架有一本选中', await page.locator('.shelf-book.active').count() === 1);
   check('选中书露出封面', (await page.locator('.shelf-book.active .cover-title').textContent()).trim()
     === (await page.locator('.info-title').textContent()).trim());
+
+  // 手风琴：同一时刻只有一本变宽，其余保持书脊宽度且互不重叠
+  const shelfWidths = await page.$$eval('.shelf-book', (els) => els.map((e) => e.getBoundingClientRect().width));
+  const wideOnes = shelfWidths.filter((w) => w > Math.min(...shelfWidths) * 1.8);
+  check('同一时刻只有一本展开', wideOnes.length === 1, shelfWidths.map(Math.round).join(','));
+  check('展开位明显宽于书脊', Math.max(...shelfWidths) > Math.min(...shelfWidths) * 2.5,
+    shelfWidths.map(Math.round).join(','));
+  const boxes = await page.$$eval('.shelf-book', (els) => els.map((e) => e.getBoundingClientRect().x));
+  check('书与书不重叠', boxes.every((x, i) => i === 0 || x > boxes[i - 1]));
 
   // 点击书架只换选中，不进入阅读
   const pickedTitle = await page.locator('.shelf-book').first().getAttribute('title');

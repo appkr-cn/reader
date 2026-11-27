@@ -20,50 +20,40 @@ function kindOf(book) {
 function pad(i) {
   return String(i + 1).padStart(3, '0');
 }
-function heightOf(book) {
-  return 238 + (hash(book.title) % 20);
-}
-
-const current = computed(() => props.books[props.index] || null);
-
-// 环形取景：当前书固定居中，左右各取最多 4 本，首尾相连。
-// 书多时取奇数本保证居中；只有两三本时按实际数量铺开。
-const visible = computed(() => {
-  const n = props.books.length;
-  if (!n) return [];
-  const half = n <= 3 ? Math.floor(n / 2) : Math.min(4, Math.floor((n - 1) / 2));
-  const start = n <= 3 && n % 2 === 0 ? -half + 1 : -half;
-  const out = [];
-  for (let off = start; off <= half; off++) {
-    const i = (props.index + off + n) % n;
-    out.push({ book: props.books[i], i, off });
-  }
-  return out;
-});
-
-// 只把「环上的位置」交给 CSS，排布 / 透视 / 抽取角度全部由样式计算
-function styleOf(item) {
+function styleOf(book) {
   return {
-    '--dir': Math.sign(item.off),
-    '--n': Math.abs(item.off),
-    '--hh': `${heightOf(item.book)}px`,
+    '--hh': `${240 + (hash(book.title) % 14)}px`,
+    '--bw': `${(hash(book.title) % 3) * 5}px`,
   };
 }
 
-/* 书架只做展示：点击只改变选中，不进入阅读 */
-function pick(i) {
-  if (swallowClick) return;
-  if (i !== props.index) emit('select', i);
-}
+const current = computed(() => props.books[props.index] || null);
+// 展开位大约占整排的 30%，其余书平分剩余空间；比例随书数变化
+const activeGrow = computed(() => Math.max(1.8, 0.4 * (props.books.length - 1)).toFixed(2));
 
-/* ------------------------------------------------------------ 拖动切换
-   横向拖动超过阈值则翻一本；小幅拖动只吞掉点击，避免误选。 */
+/* ------------------------------------------------------------ 交互
+   悬停即展开（手风琴）；点击只确认选中，不进入阅读；
+   横向拖动超过阈值翻一本，拖动过程中不响应悬停。 */
 let downX = 0;
 let downY = 0;
 let pointerId = null;
 let dragging = false;
 let swallowClick = false;
+let ignoreEnter = false;
 
+function pick(i) {
+  if (swallowClick) return;
+  if (i !== props.index) emit('select', i);
+}
+
+function onEnter(i, e) {
+  if (pointerId != null || dragging || ignoreEnter) return;
+  if (e.pointerType === 'touch') return;
+  pick(i);
+}
+function onLeave() {
+  ignoreEnter = false;
+}
 function onPointerDown(e) {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   pointerId = e.pointerId;
@@ -83,7 +73,8 @@ function onPointerUp(e) {
   pointerId = null;
   if (dragging) {
     swallowClick = true;
-    setTimeout(() => { swallowClick = false; }, 140);
+    ignoreEnter = true;
+    setTimeout(() => { swallowClick = false; }, 160);
     if (Math.abs(dx) > 40) emit('step', dx > 0 ? -1 : 1);
   }
   dragging = false;
@@ -100,66 +91,64 @@ function onPointerCancel() {
     role="listbox"
     aria-roledescription="carousel"
     :aria-label="current ? `书架，当前选中《${current.title}》` : '书架'"
+    :style="{ '--ag': activeGrow }"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
     @pointercancel="onPointerCancel"
+    @pointerleave="onLeave"
   >
     <div class="shelf-grid" aria-hidden="true"></div>
-    <span class="shelf-fade left" aria-hidden="true"></span>
-    <span class="shelf-fade right" aria-hidden="true"></span>
 
-    <button
-      v-for="item in visible"
-      :key="item.book.id"
-      class="shelf-book"
-      :class="[kindOf(item.book), { active: item.off === 0 }]"
-      :style="styleOf(item)"
-      :title="item.book.title"
-      role="option"
-      :aria-selected="item.off === 0"
-      :aria-label="item.off === 0
-        ? `${item.book.title}，第 ${item.i + 1} 本，共 ${books.length} 本，已选中，用下方按钮开始阅读`
-        : `${item.book.title}，第 ${item.i + 1} 本，共 ${books.length} 本，点击选中`"
-      @click="pick(item.i)"
-    >
-      <span class="book-3d">
-        <span class="face-spine">
-          <span class="spine-band"></span>
-          <span class="spine-no">NO.{{ pad(item.i) }}</span>
-          <span class="spine-title">{{ item.book.title }}</span>
-          <span class="spine-foot">W-{{ pad(item.i) }}</span>
+    <div class="shelf-row">
+      <button
+        v-for="(book, i) in books"
+        :key="book.id"
+        class="shelf-book"
+        :class="[kindOf(book), { active: i === index }]"
+        :style="styleOf(book)"
+        :title="book.title"
+        role="option"
+        :aria-selected="i === index"
+        :aria-label="i === index
+          ? `${book.title}，第 ${i + 1} 本，共 ${books.length} 本，已展开，用下方按钮开始阅读`
+          : `${book.title}，第 ${i + 1} 本，共 ${books.length} 本，悬停或点击展开`"
+        @pointerenter="onEnter(i, $event)"
+        @click="pick(i)"
+      >
+        <span class="spine">
+          <span class="spine-no">NO.{{ pad(i) }}</span>
+          <span class="spine-title">{{ book.title }}</span>
+          <span class="spine-foot">W·{{ pad(i) }}</span>
         </span>
 
-        <span class="face-cover">
-          <span class="cover-no">NO.{{ pad(item.i) }}</span>
-          <span class="cover-title">{{ item.book.title }}</span>
+        <span class="cover">
+          <span class="cover-no">NO.{{ pad(i) }}</span>
+          <span class="cover-title">{{ book.title }}</span>
           <span class="cover-rule"></span>
           <span class="cover-foot">
             <span class="cover-sub">READING<br />ARCHIVE</span>
             <span class="cover-mark"></span>
           </span>
         </span>
-      </span>
-      <span class="book-shadow" aria-hidden="true"></span>
-    </button>
+      </button>
+    </div>
 
     <div class="shelf-floor" aria-hidden="true"></div>
   </div>
 </template>
 
 <style scoped>
-/* 三维舞台：透视在容器上，每本书是一个独立的小盒子 */
+/* ---------------------------------------------------------------- 舞台
+   手风琴布局：整排书铺满内容宽度，只有「展开位」拿走固定宽度，
+   其余书按 flex 比例让出空间，因此永远不会互相重叠。 */
 .shelf {
   position: relative;
-  height: 382px;
-  padding: 16px 30px 50px;
-  --thick: 38px;   /* 书厚 = 书脊宽 */
-  --depth: 152px;  /* 书深 = 封面宽 */
-  --gap: 14px;     /* 相邻书间隙 */
-  --step-z: 30px;  /* 每远一本后退的深度 */
-  perspective: 1600px;
-  perspective-origin: 47% 42%;
+  height: 372px;
+  padding: 20px 26px 46px;
+  --gap: 6px;
+  --spine: clamp(44px, 4.8vw, 66px);
+  --open: clamp(190px, 22vw, 236px);
   overflow: hidden;
   isolation: isolate;
   touch-action: pan-y;
@@ -171,226 +160,177 @@ function onPointerCancel() {
     linear-gradient(to right, var(--app-grid) 1px, transparent 1px),
     linear-gradient(to bottom, var(--app-grid) 1px, transparent 1px);
   background-size: 44px 44px;
-  mask-image: radial-gradient(120% 90% at 50% 40%, #000 30%, transparent 82%);
+  mask-image: radial-gradient(120% 92% at 50% 46%, #000 26%, transparent 84%);
   pointer-events: none;
 }
 
-/* 两侧渐隐：提示还有书 */
-.shelf-fade {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 62px;
-  z-index: 120;
-  pointer-events: none;
+.shelf-row {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--gap);
+  height: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  z-index: 1;
 }
-.shelf-fade.left { left: 0; background: linear-gradient(to right, var(--app-bg), transparent); }
-.shelf-fade.right { right: 0; background: linear-gradient(to left, var(--app-bg), transparent); }
 
-/* ------------------------------------------------------------ 单本书
-   --x 由 --dir / --n 推导：选中书占封面宽度，其余书只占书脊厚度 */
+/* ---------------------------------------------------------------- 单本书 */
 .shelf-book {
-  position: absolute;
-  left: 50%;
-  bottom: 50px;
-  width: var(--thick);
-  height: var(--hh, 236px);
+  position: relative;
+  flex: 0 1 calc(var(--spine) + var(--bw, 0px));
+  min-width: 18px;
+  height: var(--hh, 246px);
   padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
+  overflow: hidden;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
-  transform-style: preserve-3d;
-  --x: calc(
-    var(--dir, 0) *
-    (var(--depth) / 2 + var(--gap) + var(--thick) / 2 +
-    (var(--n, 0) - 1) * (var(--thick) + var(--gap)))
-  );
-  --lift: 0px;
-  --z: calc(var(--n, 0) * var(--step-z) * -1);
-  --sw: calc(var(--thick) + 24px);
-  transform: translate3d(calc(var(--x) - 50%), var(--lift), var(--z));
-  transition: transform 0.62s var(--app-ease-out);
-  z-index: calc(60 - var(--n, 0) * 8);
+  transition:
+    flex-basis 0.56s cubic-bezier(0.66, 0, 0.34, 1),
+    transform 0.42s var(--app-ease-out),
+    box-shadow 0.42s var(--app-ease-out);
 }
-
-/* 书体：绕书脊中心竖直轴转动，0° = 书脊正对读者 */
-.book-3d {
-  position: absolute;
-  inset: 0;
-  transform-style: preserve-3d;
-  transform: rotateY(calc(var(--dir, 0) * -14deg));
-  transition: transform 0.62s var(--app-ease-out);
-}
-
-/* 悬停：从架上提起来，书脊转向一侧，露出封面 */
-.shelf-book:not(.active):hover,
-.shelf-book:not(.active):focus-visible {
-  --lift: -20px;
-  --z: calc(var(--n, 0) * var(--step-z) * -1 + 54px);
-  z-index: 80;
-}
-.shelf-book:not(.active):hover .book-3d,
-.shelf-book:not(.active):focus-visible .book-3d {
-  transform: rotateY(-44deg);
-}
-.shelf-book:not(.active):hover .spine-title,
-.shelf-book:not(.active):focus-visible .spine-title { opacity: 0; }
-.shelf-book:not(.active):focus-visible {
-  outline: 2px solid var(--app-accent-strong);
-  outline-offset: 5px;
-}
-
-/* 选中：整本书抽出架面并转向读者，封面正对，书脊退到左侧 */
+/* 展开位：拿走固定宽度，正好等于封面宽度，展开过程只做「揭开」，文字不重排 */
 .shelf-book.active {
-  --lift: 0px;
-  --z: 132px;
-  --sw: calc(var(--depth) * 0.8);
-  z-index: 90;
+  /* 只动 flex-basis 一个变量：宽度从书脊宽平滑翻到封面宽 */
+  flex: 0 1 var(--open);
   cursor: default;
-  transform: translate3d(calc(var(--x) - 50% - 7px), var(--lift), var(--z));
+  transform: translateY(-6px);
+  box-shadow: 0 16px 30px -16px rgba(6, 10, 8, 0.55);
 }
-.shelf-book.active .book-3d {
-  transform: rotateY(-68deg);
+/* 悬停提示：只轻提一点，宽度仍由选中决定，避免两本同时变大撞在一起 */
+.shelf-book:not(.active):hover {
+  transform: translateY(-9px);
+  box-shadow: 0 12px 22px -14px rgba(6, 10, 8, 0.45);
 }
+.shelf-book:focus-visible { outline: none; }
+.shelf-book:focus-visible .spine { outline: 2px solid var(--app-accent-strong); outline-offset: -2px; }
+.shelf-book:focus-visible .cover { outline: 2px solid var(--app-accent-strong); outline-offset: -3px; }
 
-/* ------------------------------------------------------------ 书脊 */
-.face-spine {
+/* ---------------------------------------------------------------- 书脊
+   窄条态：竖排书名 + 编号，展开时淡出 */
+.spine {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
-  padding: 11px 4px 9px;
+  gap: 6px;
+  padding: 10px 3px 8px;
   border: 1px solid var(--app-line-strong);
-  border-radius: 1px 2px 2px 1px;
   background:
-    linear-gradient(90deg, rgba(0, 0, 0, 0.1), transparent 22%, rgba(255, 255, 255, 0.28) 52%, transparent 78%, rgba(0, 0, 0, 0.08)),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.14), transparent 26%, rgba(255, 255, 255, 0.26) 54%, transparent 80%, rgba(0, 0, 0, 0.1)),
     var(--app-cover-paper);
   color: var(--app-cover-paper-ink);
   overflow: hidden;
-  transition: border-color 0.3s var(--app-ease);
+  box-shadow: inset 0 -14px 16px -14px rgba(0, 0, 0, 0.55);
+  transition: opacity 0.2s var(--app-ease), border-color 0.3s var(--app-ease);
 }
-.shelf-book.stone .face-spine {
+.shelf-book.stone .spine {
   background:
-    linear-gradient(90deg, rgba(0, 0, 0, 0.12), transparent 22%, rgba(255, 255, 255, 0.3) 52%, transparent 78%, rgba(0, 0, 0, 0.1)),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.16), transparent 26%, rgba(255, 255, 255, 0.24) 54%, transparent 80%, rgba(0, 0, 0, 0.12)),
     var(--app-cover-stone);
   color: var(--app-cover-stone-ink);
 }
-.shelf-book.ink .face-spine {
+.shelf-book.ink .spine {
   background:
-    linear-gradient(90deg, rgba(255, 255, 255, 0.16), transparent 24%, rgba(255, 255, 255, 0.05) 54%, transparent 80%, rgba(0, 0, 0, 0.4)),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.1), transparent 26%, rgba(255, 255, 255, 0.04) 54%, transparent 80%, rgba(0, 0, 0, 0.42)),
     var(--app-cover-ink);
   color: var(--app-cover-ink-text);
 }
-.shelf-book:not(.active):hover .face-spine { border-color: var(--app-accent-strong); }
+.shelf-book:not(.active):hover .spine { border-color: var(--app-accent-strong); }
+.shelf-book.active .spine { opacity: 0; }
 
-.spine-band {
-  flex: 0 0 auto;
-  width: 14px;
-  height: 2px;
-  background: currentColor;
-  opacity: 0.55;
-  transition: opacity 0.3s;
-}
 .spine-no {
   flex: 0 0 auto;
   font-family: var(--app-mono);
-  font-size: 8px;
-  letter-spacing: 0.04em;
-  opacity: 0.62;
+  font-size: 7.5px;
+  letter-spacing: 0.02em;
+  opacity: 0.6;
   white-space: nowrap;
-  transition: opacity 0.25s;
 }
 .spine-title {
   flex: 1;
   min-height: 0;
-  max-height: 150px;
+  max-height: 168px;
   overflow: hidden;
   writing-mode: vertical-rl;
   text-orientation: mixed;
   font-family: var(--app-serif);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  line-height: 1.15;
+  letter-spacing: 0.14em;
+  line-height: 1.1;
   text-align: center;
-  transition: opacity 0.3s;
 }
 .spine-foot {
   flex: 0 0 auto;
   font-family: var(--app-mono);
-  font-size: 7px;
-  letter-spacing: 0.06em;
-  opacity: 0.5;
-  transition: opacity 0.25s;
+  font-size: 6.5px;
+  letter-spacing: 0.04em;
+  opacity: 0.45;
+  white-space: nowrap;
 }
-/* 转向读者后书脊被压扁，文字淡出 */
-.shelf-book.active .spine-title,
-.shelf-book.active .spine-no,
-.shelf-book.active .spine-foot,
-.shelf-book.active .spine-band { opacity: 0; }
 
-/* ------------------------------------------------------------ 封面
-   贴在书脊右缘、朝 +X 的侧面上；书体转向读者后成为正面。
-   未转向时完全不可见，避免从侧面漏出一条白边。 */
-.face-cover {
+/* ---------------------------------------------------------------- 封面 */
+.cover {
   position: absolute;
   top: 0;
-  left: 50%;
-  width: var(--depth);
+  left: 0;
+  width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 14px 16px 15px;
+  padding: 16px 18px 15px 22px;
   border: 1px solid var(--app-line-strong);
   background: var(--app-cover-paper);
   color: var(--app-cover-paper-ink);
-  overflow: hidden;
-  visibility: hidden;
-  transition: visibility 0s linear 0.64s;
-  transform: translateX(calc(var(--depth) / -2)) rotateY(90deg);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.03), 0 12px 26px rgba(8, 12, 10, 0.18);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.26s var(--app-ease);
 }
-.shelf-book.stone .face-cover { background: var(--app-cover-stone); color: var(--app-cover-stone-ink); }
-.shelf-book.ink .face-cover {
+.shelf-book.stone .cover { background: var(--app-cover-stone); color: var(--app-cover-stone-ink); }
+.shelf-book.ink .cover {
   background:
     linear-gradient(146deg, rgba(255, 255, 255, 0.085), transparent 46%),
     var(--app-cover-ink);
   color: var(--app-cover-ink-text);
 }
-.shelf-book:hover .face-cover,
-.shelf-book:focus-visible .face-cover,
-.shelf-book.active .face-cover { visibility: visible; transition-delay: 0s; }
-
-/* 书口：右缘露出的书页断面 */
-.face-cover::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  right: 0;
-  width: 4px;
-  background: repeating-linear-gradient(
-    to bottom,
-    color-mix(in srgb, currentColor 22%, transparent) 0 1px,
-    transparent 1px 3px
-  );
-  opacity: 0.5;
-  pointer-events: none;
+.shelf-book.active .cover {
+  opacity: 1;
+  transition-delay: 0.15s;
+  pointer-events: auto;
 }
 
-/* 封面靠书脊一侧的折痕阴影，让转过来的封面仍有厚度 */
-.face-cover::before {
+/* 左侧书脊压痕：展开后仍看得出这是从书脊翻开的一本书 */
+.cover::before {
   content: "";
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
-  width: 12px;
-  background: linear-gradient(to right, rgba(0, 0, 0, 0.26), rgba(0, 0, 0, 0.06) 55%, transparent);
+  width: 13px;
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.05) 62%, transparent);
+  pointer-events: none;
+}
+/* 书口：右缘的书页断面 */
+.cover::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  right: 0;
+  width: 4px;
+  background: repeating-linear-gradient(
+    to bottom,
+    color-mix(in srgb, currentColor 20%, transparent) 0 1px,
+    transparent 1px 3px
+  );
+  opacity: 0.45;
   pointer-events: none;
 }
 
@@ -399,18 +339,18 @@ function onPointerCancel() {
   font-family: var(--app-mono);
   font-size: 8.5px;
   letter-spacing: 0.14em;
-  opacity: 0.6;
+  opacity: 0.55;
 }
 .cover-title {
   flex: 0 0 auto;
-  margin: 24px 0 0;
+  margin: auto 0;
+  padding: 0 4px;
   font-family: var(--app-serif);
   font-size: 21px;
   font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1.5;
   text-align: center;
-  padding: 0 2px;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 4;
@@ -419,108 +359,68 @@ function onPointerCancel() {
 }
 .cover-rule {
   flex: 0 0 auto;
-  width: 24px;
+  width: 26px;
   height: 1px;
   margin-top: auto;
   background: currentColor;
-  opacity: 0.38;
+  opacity: 0.35;
 }
 .cover-foot {
   flex: 0 0 auto;
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
+  justify-content: center;
   gap: 8px;
-  margin-top: 11px;
+  margin-top: 10px;
 }
 .cover-sub {
   font-family: var(--app-mono);
-  font-size: 7px;
-  line-height: 1.55;
+  font-size: 6.5px;
+  line-height: 1.6;
   letter-spacing: 0.12em;
-  opacity: 0.5;
+  opacity: 0.45;
 }
 .cover-mark {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
+  margin-left: auto;
   background: var(--app-accent);
 }
 
-/* ------------------------------------------------------------ 投影：留在架面上，不随书升起 */
-.book-shadow {
-  position: absolute;
-  left: 50%;
-  bottom: -3px;
-  width: var(--sw);
-  height: 10px;
-  transform: translateX(-50%) translateY(calc(-1 * var(--lift)));
-  background: radial-gradient(ellipse at 50% 50%, rgba(10, 14, 12, 0.26), transparent 72%);
-  filter: blur(2px);
-  opacity: 0.75;
-  pointer-events: none;
-  transition: width 0.6s var(--app-ease-out), opacity 0.5s, transform 0.62s var(--app-ease-out);
-}
-.shelf-book.active .book-shadow { opacity: 0.5; }
-
-/* ------------------------------------------------------------ 架面 */
-.shelf::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 96px;
-  background: radial-gradient(76% 100% at 50% 100%, color-mix(in srgb, var(--app-ink) 7%, transparent), transparent 72%);
-  pointer-events: none;
-}
+/* ---------------------------------------------------------------- 架面 */
 .shelf-floor {
   position: absolute;
-  left: 4%;
-  right: 4%;
+  left: 26px;
+  right: 26px;
   bottom: 46px;
   height: 1px;
-  background: linear-gradient(to right, transparent, var(--app-line-strong) 14%, var(--app-line-strong) 86%, transparent);
+  background: linear-gradient(to right, transparent, var(--app-line-strong) 10%, var(--app-line-strong) 90%, transparent);
   pointer-events: none;
 }
-/* 架板厚度：线下方一小段渐隐 */
 .shelf-floor::after {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
   top: 1px;
-  height: 8px;
+  height: 10px;
   background: linear-gradient(to bottom, color-mix(in srgb, var(--app-ink) 9%, transparent), transparent);
 }
 
 @media (max-width: 1180px) {
-  .shelf {
-    --depth: 146px;
-    --thick: 30px;
-    --gap: 9px;
-    --step-z: 27px;
-    padding-left: 18px;
-    padding-right: 18px;
-  }
-  .cover-title { font-size: 19px; }
+  .shelf { padding: 16px 18px 44px; }
+  .shelf-floor { left: 18px; right: 18px; bottom: 44px; }
+  .cover-title { font-size: 19px; margin-top: 20px; }
 }
 @media (max-width: 900px) {
-  .shelf {
-    height: 322px;
-    padding: 12px 12px 42px;
-    --depth: 122px;
-    --thick: 24px;
-    --gap: 7px;
-    --step-z: 21px;
-  }
-  .shelf-book { bottom: 42px; }
-  .shelf-floor { bottom: 39px; }
-  .shelf-book.active { --lift: -30px; --z: 90px; }
-  .cover-title { font-size: 17px; margin-top: 16px; }
-  .face-cover { padding: 11px 12px 12px; }
-  .spine-title { font-size: 12px; }
+  .shelf { height: 320px; --gap: 5px; padding: 12px 12px 40px; }
+  .shelf-floor { left: 12px; right: 12px; bottom: 40px; }
+  .spine-title { font-size: 11.5px; }
+  .cover { padding: 12px 12px 12px 16px; }
+  .cover-title { font-size: 17px; margin-top: 14px; }
+  .cover-sub { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shelf-book, .book-3d, .book-shadow { transition: none; }
+  .shelf-book { transition: none; }
 }
 </style>
