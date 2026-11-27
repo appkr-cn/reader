@@ -9,20 +9,38 @@ function getPdfApi() {
 }
 
 // 提取整本 PDF 的文本与页数；兼容 pdf-parse v2 (class) / v1 (function)
-async function extract(buffer) {
+async function extract(buffer, { headOnly = false } = {}) {
   const PDFParse = getPdfApi();
   if (typeof PDFParse === 'function' && PDFParse.prototype && PDFParse.prototype.getText) {
     const parser = new PDFParse({ data: buffer });
     await parser.load();
-    const result = await parser.getText();
+    // 只识别元数据时取首页即可，避免整本抽取
+    const result = headOnly ? await parser.getText({ first: 1 }) : await parser.getText();
+    // 内嵌元数据：Info 字典 + XMP（多数中文 PDF 不可信，交由 metadata.js 过滤）
+    let info = null;
+    try {
+      const infoResult = await parser.getInfo({ parsePageInfo: false });
+      info = infoResult?.info || null;
+    } catch { info = null; }
     await parser.destroy();
     const text = result.text || '';
     const pages = Array.isArray(result.pages) ? result.pages.length : 0;
     const total = result.total || pages || 0;
-    return { text, pageCount: total };
+    return { text, pageCount: total, info, firstPageText: headText(text, 14) };
   }
   const result = await PDFParse(buffer);
-  return { text: result.text || '', pageCount: result.numpages || 0 };
+  return { text: result.text || '', pageCount: result.numpages || 0, info: result.info || null, firstPageText: headText(result.text || '', 14) };
+}
+
+// 首页前若干非空行：只用于识别「作者：X」这类明确标注
+function headText(text, n) {
+  return String(text || '')
+    .replace(/\r/g, '')
+    .split('\n')
+    .map(l => l.trim())
+    .filter(Boolean)
+    .slice(0, n)
+    .join('\n');
 }
 
 function readableCount(text) {
@@ -86,13 +104,13 @@ function buildImageBook(pageCount) {
 }
 
 async function parsePdf(buffer) {
-  const { text, pageCount } = await extract(buffer);
+  const { text, pageCount, info, firstPageText } = await extract(buffer);
   const kind = classify(text, pageCount);
   if (kind.kind === 'image') {
     if (!pageCount) throw Object.assign(new Error('无法读取 PDF 页数'), { code: 'empty' });
-    return { ...buildImageBook(pageCount), meta: kind };
+    return { ...buildImageBook(pageCount), meta: kind, info, firstPageText };
   }
-  return { chapters: splitChapters(text), meta: kind, sourceType: 'pdf-text', pageCount };
+  return { chapters: splitChapters(text), meta: kind, sourceType: 'pdf-text', pageCount, info, firstPageText };
 }
 
-module.exports = { parsePdf, classify, buildImageBook, extract, readableCount, MIN_CHARS_PER_PAGE };
+module.exports = { parsePdf, classify, buildImageBook, extract, headText, readableCount, MIN_CHARS_PER_PAGE };

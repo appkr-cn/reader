@@ -65,6 +65,9 @@ if (!bookCols.includes('source_type')) db.exec("ALTER TABLE books ADD COLUMN sou
 if (!bookCols.includes('page_count')) db.exec("ALTER TABLE books ADD COLUMN page_count INTEGER NOT NULL DEFAULT 0");
 // 迁移：书籍骨架（rendition / metadata / toc / sections 元数据），幂等
 if (!bookCols.includes('skeleton')) db.exec("ALTER TABLE books ADD COLUMN skeleton TEXT NOT NULL DEFAULT '{}'");
+// 迁移：书名/作者来源（manual / metadata / filename / content / fallback），用于跳过手动改名
+if (!bookCols.includes('title_source')) db.exec("ALTER TABLE books ADD COLUMN title_source TEXT NOT NULL DEFAULT ''");
+if (!bookCols.includes('author_source')) db.exec("ALTER TABLE books ADD COLUMN author_source TEXT NOT NULL DEFAULT ''");
 
 const defaultCategories = ['全部书籍', '文学小说', '技术阅读', '哲学历史', '待读清单'];
 const insertCat = db.prepare('INSERT INTO categories (name, sort_order) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = ?)');

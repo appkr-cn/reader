@@ -110,7 +110,7 @@ async function main() {
   await page.locator('.dock button', { hasText: '发现' }).click();
   await page.waitForSelector('.shelf-book');
   const targetTitle = (await page.locator('.info-title').textContent()).trim();
-  await page.locator('.home-top .icon-btn').click();
+  await page.locator('.home-top .search-btn').click();
   await page.waitForSelector('.search-panel');
   await page.locator('.search-row input').fill(targetTitle.slice(0, 4));
   await page.waitForTimeout(250);

@@ -23,7 +23,9 @@ for (const b of real) {
 }
 
 // 带真实目录页的书，目录项应是文句而非编号
-const weilu = books.find(b => b.title.includes('围炉夜话-分段'));
+// 书名会被识别清洗（「围炉夜话-分段-配释文」→「围炉夜话」），改按原始文件名定位
+const weilu = books.find(b => (b.file || '').includes('围炉夜话-分段'))
+  || books.find(b => b.title === '围炉夜话');
 if (weilu) {
   check('围炉夜话目录来自原书文句', weilu.toc.length >= 40 &&
     weilu.toc.slice(0, 5).every(t => t.label.length >= 6 && /[一-龥]/.test(t.label)),

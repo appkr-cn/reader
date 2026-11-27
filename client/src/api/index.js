@@ -34,6 +34,8 @@ export const api = {
       method: 'PUT', body: JSON.stringify({ chapter, offset }),
     }),
     update: (id, patch) => request(`/books/${id}`, { method: 'PUT', body: JSON.stringify(patch) }),
+    // 重新识别书名 / 作者：默认跳过手动改过的书
+    reidentify: (payload = {}) => request('/books/reidentify', { method: 'POST', body: JSON.stringify(payload) }),
     remove: (id) => request(`/books/${id}`, { method: 'DELETE' }),
   },
   settings: {

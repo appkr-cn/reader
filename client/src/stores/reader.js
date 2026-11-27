@@ -235,6 +235,19 @@ export const useReaderStore = defineStore('reader', {
       if (this.currentBook?.id === id) await this.openBook(id);
     },
 
+    // 重新识别书名 / 作者，完成后刷新书库与当前书
+    async reidentifyBooks(payload = {}) {
+      const result = await api.books.reidentify(payload);
+      this.books = await api.books.list();
+      if (this.currentBook) {
+        const fresh = this.books.find(b => b.id === this.currentBook.id);
+        if (fresh) {
+          this.currentBook = { ...this.currentBook, title: fresh.title, author: fresh.author };
+        }
+      }
+      return result;
+    },
+
     async renameCategory(id, name) {
       await api.categories.rename(id, name);
       this.categories = await api.categories.list();

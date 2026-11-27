@@ -47,6 +47,11 @@
   默认分类「全部书籍」不可改名或删除；阅读页内容管理浮层只保留书籍操作，不要加回分类块。
 - 导航折叠态（68px）禁止在 `.cat-list` 内做绝对定位浮层：提示必须 `Teleport to body` +
   `position: fixed`，否则会被滚动容器裁剪、层级压不住正文；折叠态底部也不放带 `border-top` 的常驻横条。
+- 书名 / 作者识别统一走 `server/src/services/metadata.js`（规则见 `docs/metadata.md`），
+  内嵌元数据必须过可信度过滤与相似度校验；文件名切分「有证据才切」，宁漏勿错。
+  手动改名写 `title_source = 'manual'`，重新识别默认跳过，`force: true` 才覆盖。
+- 书架上每本书只呈现书名与作者：不显示章数、格式、进度条；进度只体现在
+  「开始 / 继续阅读」按钮文案（`docs/design-system.md` 5.9）。
 - 主题用 CSS 变量实现，四套主题共用一套组件。
 - 全站视觉遵循 `docs/design-system.md`：应用外壳、导航、首页与后续新增模块只使用
   `--app-*` 令牌（`client/src/styles/tokens.css`），荧光绿仅作编号/状态/激活标记；

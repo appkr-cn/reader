@@ -14,6 +14,29 @@ const searchOpen = ref(false);
 const query = ref('');
 const searchIndex = ref(0);
 const meOpen = ref(false);
+const metaBusy = ref(false);
+const metaMsg = ref('');
+let metaTimer = null;
+
+// 重新识别书名 / 作者：按文件名规则 + 内嵌元数据可信度重算，跳过手动改过的书
+async function reidentify() {
+  if (metaBusy.value) return;
+  metaBusy.value = true;
+  metaMsg.value = '识别中…';
+  try {
+    const result = await store.reidentifyBooks();
+    const skipped = result.skipped ? `，跳过 ${result.skipped} 本` : '';
+    metaMsg.value = result.changed
+      ? `已更新 ${result.changed} 本${skipped}`
+      : `没有需要更新的书${skipped}`;
+  } catch (err) {
+    metaMsg.value = '识别失败：' + err.message;
+  } finally {
+    metaBusy.value = false;
+    clearTimeout(metaTimer);
+    metaTimer = setTimeout(() => { metaMsg.value = ''; }, 3200);
+  }
+}
 
 // 书架页形态由 store 统一管理：默认 grid（宫格），可切 discover（3D 发现）
 const view = computed(() => store.libraryView);
@@ -37,21 +60,10 @@ const categoryCount = computed(() =>
 const readingCount = computed(() => allBooks.value.filter(b => (b.progressChapter || 0) > 0).length);
 const chapterTotal = computed(() => allBooks.value.reduce((n, b) => n + (b.chapterCount || 0), 0));
 
-const currentCategory = computed(() => {
-  if (!current.value) return '未分类';
-  const c = store.categories.find(x => x.id === current.value.categoryId);
-  return c ? c.name : '未分类';
-});
 const currentProgress = computed(() => {
   const b = current.value;
   if (!b || !b.chapterCount) return 0;
   return Math.min(100, Math.round((b.progressChapter || 0) / b.chapterCount * 100));
-});
-const currentStatus = computed(() => {
-  const b = current.value;
-  if (!b) return '';
-  if ((b.progressChapter || 0) > 0) return `阅读中 ${currentProgress.value}%`;
-  return '尚未开始';
 });
 
 // 搜索始终覆盖全库，不受当前分类限制
@@ -154,7 +166,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       </button>
       <span class="app-label top-label">READING / ARCHIVE</span>
       <span class="top-spacer"></span>
-      <button class="icon-btn" aria-label="搜索书籍" title="搜索（/）" @click="openSearch">
+      <button
+        class="icon-btn meta-btn"
+        :class="{ busy: metaBusy }"
+        aria-label="重新识别书名与作者"
+        title="重新识别书名与作者"
+        :disabled="metaBusy"
+        @click="reidentify"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 12a8 8 0 1 1-2.6-5.9" />
+          <path d="M20 4v4.5h-4.5" />
+        </svg>
+      </button>
+      <button class="icon-btn search-btn" aria-label="搜索书籍" title="搜索（/）" @click="openSearch">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="11" cy="11" r="6.5" />
           <path d="M15.8 15.8 20 20" />
@@ -171,6 +196,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           @change="onFile"
         />
       </label>
+      <span v-if="metaMsg" class="meta-toast" role="status">{{ metaMsg }}</span>
     </header>
 
     <div class="home-scroll">
@@ -238,22 +264,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
             <div v-if="current" class="book-info app-reveal">
               <div class="info-main">
-                <p class="info-kicker app-label">
-                  {{ currentCategory }} · {{ (current.format || '').toUpperCase() }} · NO.{{ pad3(index + 1) }}
-                </p>
+                <p class="info-kicker app-label">NO.{{ pad3(index + 1) }}</p>
                 <h3 class="info-title">{{ current.title }}</h3>
-                <p class="info-meta">
-                  <span>{{ current.author || '未署名' }}</span>
-                  <i aria-hidden="true"></i>
-                  <span class="status" :class="{ reading: currentProgress > 0 }">{{ currentStatus }}</span>
-                  <i aria-hidden="true"></i>
-                  <span>共 {{ current.chapterCount || 0 }} 章</span>
-                  <i aria-hidden="true"></i>
-                  <span>{{ current.sourceType === 'pdf-image' ? '原页影印' : '文本重排' }}</span>
-                </p>
-                <div class="info-track" aria-hidden="true">
-                  <span :style="{ width: currentProgress + '%' }"></span>
-                </div>
+                <p class="info-meta">{{ current.author || '未署名' }}</p>
               </div>
               <button class="open-btn app-cut" @click="openBook(current)">
                 <span>{{ currentProgress > 0 ? '继续阅读' : '开始阅读' }}</span>
@@ -355,10 +368,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
               <span class="result-no">{{ pad(i + 1) }}</span>
               <span class="result-main">
                 <strong>{{ b.title }}</strong>
-                <small>
-                  {{ b.author || '未署名' }} · {{ (b.format || '').toUpperCase() }} · {{ b.chapterCount || 0 }} 章
-                  <template v-if="b.progressChapter"> · 读至 {{ Math.min(100, Math.round(b.progressChapter / (b.chapterCount || 1) * 100)) }}%</template>
-                </small>
+                <small>{{ b.author || '未署名' }}</small>
               </span>
               <span class="result-arrow" aria-hidden="true">↗</span>
             </button>
@@ -501,6 +511,32 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .icon-btn svg {
   width: 16px; height: 16px; fill: none; stroke: currentColor;
   stroke-width: 1.6; stroke-linecap: round;
+}
+.icon-btn:disabled { opacity: 0.6; cursor: progress; }
+.meta-btn svg { transition: transform 0.2s var(--app-ease); }
+.meta-btn:hover:not(:disabled) svg { transform: rotate(-90deg); }
+.meta-btn.busy svg { animation: meta-spin 0.9s linear infinite; }
+@keyframes meta-spin { to { transform: rotate(360deg); } }
+.meta-toast {
+  position: absolute;
+  right: 28px;
+  top: 64px;
+  z-index: 40;
+  padding: 7px 11px;
+  border: 1px solid var(--app-line-strong);
+  border-radius: 2px;
+  background: var(--app-panel);
+  color: var(--app-ink);
+  box-shadow: var(--app-shadow);
+  font-family: var(--app-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  animation: meta-in 0.2s var(--app-ease);
+}
+@keyframes meta-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .home-import {

@@ -5,6 +5,8 @@ const path = require('path');
 const crypto = require('crypto');
 const db = require('../db');
 const { parseBook } = require('../services/parser');
+const { extract } = require('../services/parsers/pdf');
+const { extractMetadata } = require('../services/metadata');
 const { buildSkeleton, parseSkeleton, loadSection } = require('../services/book');
 
 const router = express.Router();
@@ -100,11 +102,19 @@ router.post('/import', upload.single('file'), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: '未上传文件' });
     const originalname = normalizeFileName(req.file.originalname);
     const { buffer } = req.file;
-    const { chapters, toc, sourceType = 'text', pageCount = 0 } = await parseBook(buffer, originalname);
+    const {
+      chapters, toc, sourceType = 'text', pageCount = 0,
+      pdfInfo = null, firstPageText = '',
+    } = await parseBook(buffer, originalname);
     const id = crypto.randomUUID();
-    const title = String(req.body.title || '').trim() || path.basename(originalname, path.extname(originalname));
+    const detected = extractMetadata({ fileName: originalname, pdfInfo, firstPageText });
+    const manualTitle = String(req.body.title || '').trim();
+    const manualAuthor = String(req.body.author || '').trim();
+    const title = manualTitle || detected.title || path.basename(originalname, path.extname(originalname));
+    const author = manualAuthor || detected.author;
+    const titleSource = manualTitle ? 'manual' : detected.titleSource;
+    const authorSource = manualAuthor ? 'manual' : detected.authorSource;
     const categoryId = req.body.categoryId ? Number(req.body.categoryId) : null;
-    const author = req.body.author || '';
     const format = path.extname(originalname).slice(1).toLowerCase();
     const storedName = `${id}.${format}`;
     const skeleton = buildSkeleton({ chapters, toc, sourceType, title, author, format, pageCount });
@@ -113,19 +123,91 @@ router.post('/import', upload.single('file'), async (req, res) => {
     fs.writeFileSync(path.join(uploadsDir, storedName), buffer);
 
     const save = db.transaction(() => {
-      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, source_type, page_count, toc, skeleton, created_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, source_type, page_count, toc, skeleton, title_source, author_source, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(id, title, author, categoryId, format, originalname, sourceType, pageCount,
-          JSON.stringify(toc || []), JSON.stringify(skeleton), new Date().toISOString());
+          JSON.stringify(toc || []), JSON.stringify(skeleton), titleSource, authorSource, new Date().toISOString());
       const ins = db.prepare('INSERT INTO chapters (book_id, chapter_index, title, text, body, notes) VALUES (?, ?, ?, ?, ?, ?)');
       chapters.forEach((c, i) => ins.run(id, i, c.title, c.text || '', (c.body || []).join('\n\n'), JSON.stringify(c.notes || [])));
     });
     save();
 
-    res.status(201).json({ id, title, chapterCount: chapters.length, skeleton });
+    res.status(201).json({ id, title, author, chapterCount: chapters.length, skeleton });
   } catch (err) {
     const status = err.code === 'no-text-layer' || err.code === 'empty' ? 422 : 500;
     res.status(status).json({ error: err.message || '导入失败' });
+  }
+});
+
+// 重新识别书名 / 作者：默认跳过用户手动改过的书，force=true 才覆盖
+router.post('/reidentify', async (req, res) => {
+  try {
+    const force = !!req.body.force;
+    const ids = Array.isArray(req.body.ids) ? req.body.ids.filter(Boolean) : null;
+    const rows = ids && ids.length
+      ? db.prepare(`SELECT * FROM books WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids)
+      : db.prepare('SELECT * FROM books ORDER BY created_at').all();
+
+    const changes = [];
+    for (const row of rows) {
+      if (!force && row.title_source === 'manual') {
+        changes.push({ id: row.id, title: row.title, skipped: 'manual' });
+        continue;
+      }
+      const file = path.join(uploadsDir, `${row.id}.${row.format}`);
+      if (!fs.existsSync(file)) {
+        changes.push({ id: row.id, title: row.title, skipped: 'missing-file' });
+        continue;
+      }
+
+      let pdfInfo = null;
+      let firstPageText = '';
+      if (row.format === 'pdf') {
+        try {
+          const parsed = await extract(fs.readFileSync(file), { headOnly: true });
+          pdfInfo = parsed.info || null;
+          firstPageText = parsed.firstPageText || '';
+        } catch {
+          // 元数据读不出时退回纯文件名识别
+        }
+      } else {
+        firstPageText = fs.readFileSync(file, 'utf8')
+          .replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, 14).join('\n');
+      }
+
+      const meta = extractMetadata({ fileName: row.file_name, pdfInfo, firstPageText });
+      const title = meta.title || row.title;
+      const author = meta.author || '';
+      if (title === row.title && author === (row.author || '')) {
+        changes.push({ id: row.id, title, skipped: 'unchanged' });
+        continue;
+      }
+
+      const skeleton = parseSkeleton(row.skeleton) || {};
+      const nextSkeleton = {
+        ...skeleton,
+        metadata: { ...(skeleton.metadata || {}), title, author },
+      };
+      db.prepare('UPDATE books SET title = ?, author = ?, title_source = ?, author_source = ?, skeleton = ? WHERE id = ?')
+        .run(title, author, meta.titleSource, meta.authorSource, JSON.stringify(nextSkeleton), row.id);
+
+      changes.push({
+        id: row.id,
+        before: { title: row.title, author: row.author || '' },
+        after: { title, author },
+        titleSource: meta.titleSource,
+        authorSource: meta.authorSource,
+      });
+    }
+
+    res.json({
+      total: rows.length,
+      changed: changes.filter(c => c.after).length,
+      skipped: changes.filter(c => c.skipped).length,
+      changes,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message || '重新识别失败' });
   }
 });
 
@@ -156,6 +238,23 @@ router.put('/:id', (req, res) => {
       fields.push(`${col} = ?`);
       values.push(key === 'categoryId' ? (req.body[key] ? Number(req.body[key]) : null) : req.body[key]);
     }
+  }
+  if (req.body.title !== undefined) {
+    fields.push('title_source = ?');
+    values.push('manual');
+  }
+  if (req.body.author !== undefined) {
+    fields.push('author_source = ?');
+    values.push('manual');
+  }
+  if (req.body.title !== undefined || req.body.author !== undefined) {
+    const row = db.prepare('SELECT skeleton FROM books WHERE id = ?').get(req.params.id);
+    const skeleton = parseSkeleton(row?.skeleton) || {};
+    const metadata = { ...(skeleton.metadata || {}) };
+    if (req.body.title !== undefined) metadata.title = String(req.body.title || '');
+    if (req.body.author !== undefined) metadata.author = String(req.body.author || '');
+    fields.push('skeleton = ?');
+    values.push(JSON.stringify({ ...skeleton, metadata }));
   }
   if (fields.length) {
     values.push(req.params.id);

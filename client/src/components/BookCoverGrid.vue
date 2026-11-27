@@ -41,16 +41,7 @@ function progressOf(book) {
       </span>
       <span class="card-meta">
         <span class="card-title">{{ book.title }}</span>
-        <span class="card-sub">
-          <span>{{ book.author || '未署名' }}</span>
-          <span class="dot" aria-hidden="true"></span>
-          <span>{{ book.chapterCount || 0 }} 章</span>
-          <span class="dot" aria-hidden="true"></span>
-          <span>{{ (book.format || '').toUpperCase() }}</span>
-        </span>
-        <span class="card-progress" aria-hidden="true">
-          <span class="bar" :style="{ width: progressOf(book) + '%' }"></span>
-        </span>
+        <span class="card-sub">{{ book.author || '未署名' }}</span>
       </span>
     </button>
     <p v-if="!books.length" class="grid-empty">书架还是空的。从「本地」导入第一本书。</p>
@@ -188,25 +179,16 @@ function progressOf(book) {
   white-space: nowrap;
 }
 .card-sub {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  display: block;
   margin-top: 4px;
   font-family: var(--app-mono);
   font-size: 9.5px;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   color: var(--app-muted);
   white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
-.card-sub .dot { width: 2px; height: 2px; background: currentColor; border-radius: 50%; opacity: 0.6; }
-.card-progress {
-  display: block;
-  height: 2px;
-  margin-top: 9px;
-  background: var(--app-line);
-}
-.card-progress .bar { display: block; height: 100%; background: var(--app-accent-strong); }
 .grid-empty {
   grid-column: 1 / -1;
   padding: 48px 0;

@@ -38,13 +38,28 @@ async function parseBook(buffer, fileName) {
         toc: pdf.toc,
         sourceType: 'pdf-image',
         pageCount: pdf.pageCount,
+        pdfInfo: pdf.info || null,
+        firstPageText: pdf.firstPageText || '',
       };
     }
-    return finishTextParse(pdf.chapters, 'pdf-text', pdf.pageCount);
+    return {
+      ...finishTextParse(pdf.chapters, 'pdf-text', pdf.pageCount),
+      pdfInfo: pdf.info || null,
+      firstPageText: pdf.firstPageText || '',
+    };
   }
 
   const raw = ext === '.md' || ext === '.markdown' ? parseMd(buffer) : parseTxt(buffer);
-  return finishTextParse(raw, ext.slice(1), 0);
+  // 从原始文本取首部：章节切分可能丢掉第一章之前「书名 / 作者：X」这类题头
+  const head = buffer.toString('utf8')
+    .replace(/^\uFEFF/, '')
+    .replace(/\r/g, '')
+    .split('\n')
+    .map(l => l.trim())
+    .filter(Boolean)
+    .slice(0, 14)
+    .join('\n');
+  return { ...finishTextParse(raw, ext.slice(1), 0), pdfInfo: null, firstPageText: head };
 }
 
 function finishTextParse(raw, sourceType, pageCount) {

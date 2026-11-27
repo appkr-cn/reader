@@ -8,3 +8,4 @@ server/src/data/
 tests/fixtures/
 .DS_Store
 *.log
+server/data/*.bak-*
