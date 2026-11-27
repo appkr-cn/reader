@@ -210,7 +210,7 @@ async function main() {
 
   await page.keyboard.press('Escape');
   check('ESC 触发未保存修改确认', await page.locator('.be-confirm').count() === 1);
-  await page.locator('.be-confirm .be-btn.ghost').click();
+  await page.locator('.be-confirm button', { hasText: '继续编辑' }).click();
   check('「继续编辑」保留编辑台与改动',
     await page.locator('.be-confirm').count() === 0
     && await page.locator('.be-panel').count() === 1
@@ -228,6 +228,65 @@ async function main() {
   await page.keyboard.press('Escape');
   await page.waitForSelector('.be-panel', { state: 'hidden' });
   check('无改动时 ESC 直接关闭', await page.locator('.be-panel').count() === 0);
+
+  // ---------- H. 编辑台按当前导航范围筛选书单 ----------
+  // 把「乙改名了」归到测试分类，甲留在未分类：分类页打开时只应看到乙
+  const yId = (await bookByTitle('乙改名了'))?.id;
+  await fetch(`${API}/books/${yId}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ categoryId: cat.id }),
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForSelector('.shelf-book', { timeout: 8000 });
+
+  await page.locator('.cat-item', { hasText: CAT }).click();
+  await page.waitForTimeout(450);
+  await page.locator('.home-top .edit-btn').click();
+  await page.waitForSelector('.be-panel', { timeout: 8000 });
+  check('分类页打开：范围标签显示该导航名',
+    (await page.locator('.be-scope strong').textContent()).trim() === CAT,
+    await page.locator('.be-scope strong').textContent());
+  check('分类页打开：左栏只列该导航下的书',
+    await page.locator('.be-row').count() === 1
+    && (await page.locator('.be-row').first().textContent()).includes('乙改名了'),
+    String(await page.locator('.be-row').count()));
+  await page.locator('.be-foot .be-btn.ghost').click();
+  await page.waitForSelector('.be-panel', { state: 'hidden' });
+
+  await page.locator('.brand-home').click();
+  await page.waitForSelector('.shelf-book', { timeout: 8000 });
+  await page.waitForTimeout(350);
+  await page.locator('.home-top .edit-btn').click();
+  await page.waitForSelector('.be-panel', { timeout: 8000 });
+  check('主页打开：范围标签为全部书单',
+    (await page.locator('.be-scope strong').textContent()).trim() === '全部书单',
+    await page.locator('.be-scope strong').textContent());
+  check('主页打开：列出全部书单', await page.locator('.be-row').count() === 2,
+    String(await page.locator('.be-row').count()));
+
+  // ---------- I. 保存并关闭 + 推荐语回传到书架信息区 ----------
+  await page.locator('.be-row', { hasText: '乙改名了' }).click();
+  await page.locator(recoInput).fill('回传测试推荐语');
+  await page.locator('.be-foot .be-btn.ghost').click();   // footer 的「关闭」
+  await page.waitForSelector('.be-confirm', { timeout: 6000 });
+  check('未保存关闭确认条提供「保存并关闭」主操作',
+    await page.locator('.be-confirm .be-btn.primary', { hasText: '保存并关闭' }).count() === 1);
+  await page.locator('.be-confirm .be-btn.primary').click();
+  await page.waitForSelector('.be-panel', { state: 'hidden', timeout: 12000 });
+  check('保存并关闭后推荐语已落库',
+    (await bookByTitle('乙改名了'))?.recommendation === '回传测试推荐语',
+    String((await bookByTitle('乙改名了'))?.recommendation));
+  // 关闭后书架自动定位到刚编辑的那本：信息区书名与推荐语同时到位
+  await page.waitForFunction(() =>
+    document.querySelector('.info-title')?.textContent.includes('乙改名了'),
+    null, { timeout: 8000 });
+  check('关闭后书架选中定位到刚编辑的书',
+    (await page.locator('.info-title').textContent()).includes('乙改名了'));
+  check('推荐语回传到书架信息区',
+    await page.locator('.book-info .info-reco').count() === 1
+    && (await page.locator('.book-info .info-reco').textContent()).includes('回传测试推荐语'),
+    await page.locator('.book-info .info-reco').count()
+      ? await page.locator('.book-info .info-reco').textContent() : '(无)');
 
   check('全程无控制台错误', errors.length === 0, errors.slice(0, 3).join(' | '));
 

@@ -5,7 +5,7 @@
 //   「书架的排列溢出部分无法展示出来，下方的切换也没有和对应的选中书本状态关联」
 //
 // 核心契约：
-//   1. 静止等宽等高、底部贴齐架面、间距 3px；默认无任何 current / selected / 抬起。
+//   1. 静止等宽等高、底边齐平（书单下方不再有架面横条）、间距 3px；默认无任何 current / selected / 抬起。
 //   2. 书多时 .shelf-viewport 可横向滚动：首屏第一本完整可见，滚到末尾能看到最后一本；
 //      两端渐隐提示还有书，不再把首尾硬裁掉。
 //   3. 交互（点击书脊 / 箭头 / 方向键 / 拖动）后，当前书出现唯一 .current 标记与
@@ -107,7 +107,8 @@ async function main() {
       curVisible: cur && vr
         ? (cur.getBoundingClientRect().left >= vr.left - 1 && cur.getBoundingClientRect().right <= vr.right + 1)
         : null,
-      floorTop: Math.round(document.querySelector('.shelf-floor').getBoundingClientRect().top),
+      // 架面横条已按需求移除，这里只统计残留数量，不再读取其位置
+      floorCount: document.querySelectorAll('.shelf-floor').length,
     };
   });
 
@@ -135,9 +136,7 @@ async function main() {
     Math.max(...a.widths) - Math.min(...a.widths) < 2, a.widths.join(','));
   check('A7 底部对齐',
     Math.max(...a.bottoms) - Math.min(...a.bottoms) < 2, a.bottoms.join(','));
-  check('A8 书底贴齐架面线',
-    Math.abs(Math.max(...a.bottoms) - a.floorTop) <= 2,
-    `book=${Math.max(...a.bottoms)} floor=${a.floorTop}`);
+  check('A8 书架视图内不再有架面横条', a.floorCount === 0, String(a.floorCount));
   check('A9 间距缩小 80% 至约 3px 且均匀',
     a.gaps.length > 0 && a.gaps.every(g => g >= 2 && g <= 4) && new Set(a.gaps).size === 1
       && a.gapToken === '3px',

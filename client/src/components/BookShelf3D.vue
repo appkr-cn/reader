@@ -219,14 +219,12 @@ function onPointerCancel() {
         </div>
       </div>
     </div>
-
-    <div class="shelf-floor" aria-hidden="true"></div>
   </div>
 </template>
 
 <style scoped>
 /* ---------------------------------------------------------------- 舞台
-   横排底部对齐：所有书等宽等高，底部贴齐架面，间距紧凑。
+   横排底部对齐：所有书等宽等高、底边齐平，间距紧凑（不再画架面横条）。
    间距由原来的 14px（窄屏 12px）缩小 80% → 3px（窄屏 2px），书几乎并排贴靠。
    不再叠压、不加透视、不做明暗层次；指针悬停时只把该书向上抬起 20%，
    指针离开立刻归位。视口可横向滚动，溢出部分不再被裁掉看不见。 */
@@ -251,7 +249,7 @@ function onPointerCancel() {
   pointer-events: none;
 }
 
-/* 滚动视口覆盖整个舞台（含内边距区），书底仍贴在架面线上。
+/* 滚动视口覆盖整个舞台（含内边距区），书底靠 padding 统一留白，不再有架面横条。
    overflow-y 显式 hidden，避免一个轴 auto 时另一轴被隐式改成 auto 出现纵向滚动条。 */
 .shelf-viewport {
   position: absolute;
@@ -460,30 +458,8 @@ function onPointerCancel() {
   white-space: nowrap;
 }
 
-/* ---------------------------------------------------------------- 架面 */
-.shelf-floor {
-  position: absolute;
-  left: 26px;
-  right: 26px;
-  bottom: 46px;
-  z-index: 2;
-  height: 1px;
-  background: linear-gradient(to right, transparent, var(--app-line-strong) 10%, var(--app-line-strong) 90%, transparent);
-  pointer-events: none;
-}
-.shelf-floor::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 1px;
-  height: 10px;
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--app-ink) 9%, transparent), transparent);
-}
-
 @media (max-width: 1180px) {
   .shelf-viewport { padding: 16px 18px 44px; }
-  .shelf-floor { left: 18px; right: 18px; bottom: 44px; }
 }
 @media (max-width: 900px) {
   .shelf {
@@ -492,7 +468,6 @@ function onPointerCancel() {
     --shelf-gap: 2px;              /* 12px 缩小 80% */
   }
   .shelf-viewport { padding: 12px 12px 40px; }
-  .shelf-floor { left: 12px; right: 12px; bottom: 40px; }
   .spine-title { font-size: 11.5px; }
 }
 @media (prefers-reduced-motion: reduce) {

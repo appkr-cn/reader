@@ -103,6 +103,9 @@
   `--shelf-h: 240px`），间距 `--shelf-gap: 3px`（窄屏 2px）——由原 14px / 12px **缩小 80%**；
   **不再叠压**：不要负 margin、`--zi` 递增、`rotateY` 透视、`--depth` 明暗递减或逐本随机高度，
   也不要再引入右侧文字名牌（`.lift` / `.cover-title` 已删除）。
+  **不画架面横条**：`.shelf-floor` 元素与样式已删除（用户要求移除书单下方的横条），
+  书底只靠 `.shelf-viewport` 的 padding 留白；不要再加回 1px 横向基准线 / 投影底座 /
+  伪元素底线，`tests/shelf-lift.mjs` 的 A8 会断言 `.shelf-floor` 数量为 0。
 - **书多时横向滚动，不得裁掉首尾**：`.shelf-viewport`（`overflow-x:auto` / `overflow-y:hidden`、
   两端渐隐 + 细滚动条）包住 `.shelf-row`；row 用 `width: max-content` + `min-width: 100%`，
   书少时 `justify-content: center` 居中，书多时从第一本起排开、可滚到最后一本。
@@ -185,6 +188,15 @@
   `store.refreshBooks()` 只刷新列表与当前书展示字段，**禁止用 `store.init()` 或整页刷新**
   （会把 pane / 导航重置回主页）。`PUT /books/:id` 会把 `title_source` / `author_source`
   置 `manual`，重新识别默认跳过这些书。
+  **按导航范围筛选**：`.be-scope` 显示「范围 + 名称 + 本数」；`HomePane` 依 `homeNav` 与
+  `activeCategoryId` 传 `scopeCategoryId`（发现主页 / 全部书籍 = `null`，其它分类 = 该 id）
+  与 `scopeName`。`BookEditor` 打开时对范围内 id 做快照——改「归属导航」不会让行消失，
+  关闭重开才按新分类重算；从搜索结果行进入时把目标书补进快照，保证「点哪本编辑哪本」。
+  **未保存关闭**的 `.be-confirm` 主操作必须是「保存并关闭」，另留「继续编辑」「放弃修改」，
+  不要把「放弃」做成主按钮导致推荐语误丢。
+  **保存回传**：`save()` emit `{ count, ids }`，`HomePane.onEditorSaved` 在
+  `refreshBooks()` 后 `select(target)` 把书架选中定位到最后一本被编辑的书，
+  推荐语 / 作者 / 书名立刻回传到书架信息区对应位置（`index` 与 `activeIndex` 同步）。
   搜索结果行外层 `.result-item` 承载 hover / 选中态，内层**仍必须是**
   `<button class="result-row">`（`tests/home.mjs` 断言依赖），编辑按钮用 `@click.stop`，
   点它只开编辑台、不进阅读页。专项回归 `tests/book-editor.mjs`，须纳入全套回归。

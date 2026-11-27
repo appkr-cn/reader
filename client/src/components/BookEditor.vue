@@ -11,6 +11,9 @@ const props = defineProps({
   categories: { type: Array, required: true },
   // 从搜索结果行进入时，直接定位到那本书
   initialId: { type: String, default: null },
+  // 打开时所在的导航范围：null = 主页（全部书单），数字 = 该分类下的书单
+  scopeCategoryId: { type: Number, default: null },
+  scopeName: { type: String, default: '' },
 });
 const emit = defineEmits(['close', 'saved']);
 
@@ -18,10 +21,30 @@ const navOptions = computed(() => props.categories.filter(c => c.name !== '全�
 function newestFirst(list) {
   return [...list].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 }
+/* 范围筛选：主页打开 = 全部书单；某个导航内打开 = 该分类下的书单。
+   打开时对范围内的 id 做一次快照，编辑台里改了「归属导航」也不会让行突然消失，
+   关闭重开才按新分类重新计算。从搜索结果行进来时，把目标书补进快照，
+   保证「点哪本编辑哪本」不会被范围过滤掉。 */
+const scopeIds = (() => {
+  if (props.scopeCategoryId == null) return null;
+  const set = new Set(
+    props.books.filter(b => b.categoryId === props.scopeCategoryId).map(b => b.id)
+  );
+  if (props.initialId) set.add(props.initialId);
+  return set;
+})();
+const scopeBooks = computed(() =>
+  scopeIds ? props.books.filter(b => scopeIds.has(b.id)) : props.books
+);
+const scopeName = computed(() => props.scopeName || '全部书单');
+
 const query = ref('');
 const searchInput = ref(null);
-// 默认定位到最新导入的一本，与左侧书单的默认排序一致
-const activeId = ref(props.initialId || newestFirst(props.books)[0]?.id || null);
+// 默认定位到范围内最新导入的一本，与左侧书单的默认排序一致
+const activeId = ref(
+  (props.initialId && scopeBooks.value.some(b => b.id === props.initialId) ? props.initialId : null)
+  || newestFirst(scopeBooks.value)[0]?.id || null
+);
 const busy = ref(false);
 const note = ref('');
 const confirmClose = ref(false);
@@ -63,12 +86,12 @@ const dirtyCount = computed(() => dirtyIds.value.length);
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase();
-  const list = newestFirst(props.books);
+  const list = newestFirst(scopeBooks.value);
   if (!q) return list;
   return list.filter(b => [b.title, b.author, b.fileName]
     .some(v => String(v || '').toLowerCase().includes(q)));
 });
-const active = computed(() => props.books.find(b => b.id === activeId.value) || null);
+const active = computed(() => scopeBooks.value.find(b => b.id === activeId.value) || null);
 // computed 返回的是 reactive 草稿对象，v-model 写它的属性即可（不是给 computed 本身赋值）
 const form = computed(() => drafts[activeId.value] || null);
 
@@ -115,12 +138,23 @@ async function save() {
       originals[id] = { ...drafts[id] };
       saved++;
     }
-    emit('saved', saved);
+    // 带上被保存的 id：父级据此把书架选中定位到刚改的那本，
+    // 让推荐语等信息立刻回传到书架对应位置的信息区
+    emit('saved', { count: saved, ids });
     flash(saved ? `已保存 ${saved} 本书的信息` : '没有需要保存的修改');
   } catch (err) {
     flash('保存失败：' + err.message);
   } finally {
     busy.value = false;
+  }
+}
+// 未保存直接关闭时，确认条上的主操作：先保存、成功后再关闭
+async function saveAndClose() {
+  if (busy.value) return;
+  await save();
+  if (!busy.value && dirtyCount.value === 0) {
+    confirmClose.value = false;
+    emit('close');
   }
 }
 function askClose() {
@@ -152,6 +186,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 
       <div class="be-body">
         <aside class="be-list-wrap">
+          <!-- 打开时所在的导航范围：主页 = 全部书单，分类页 = 该目录下的书单 -->
+          <p class="be-scope">
+            <span class="app-label">范围</span>
+            <strong>{{ scopeName }}</strong>
+            <span class="be-scope-count">{{ pad(scopeBooks.length) }} 本</span>
+          </p>
           <div class="be-search">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="11" cy="11" r="6.5" />
@@ -218,10 +258,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
       </div>
 
       <div v-if="confirmClose" class="be-confirm" role="alertdialog" aria-label="未保存修改">
-        <span>有 <strong>{{ dirtyCount }}</strong> 本书的修改还没保存，确定关闭？</span>
+        <span>有 <strong>{{ dirtyCount }}</strong> 本书的修改还没保存。</span>
         <span class="be-confirm-spacer"></span>
         <button class="be-btn ghost" @click="confirmClose = false">继续编辑</button>
-        <button class="be-btn" @click="emit('close')">放弃修改并关闭</button>
+        <button class="be-btn ghost" @click="emit('close')">放弃修改</button>
+        <!-- 主操作改为「保存并关闭」：避免把保存误点成放弃，推荐语等改动丢失 -->
+        <button class="be-btn primary" :disabled="busy" @click="saveAndClose">保存并关闭</button>
       </div>
 
       <footer class="be-foot">
@@ -295,6 +337,34 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
   flex-direction: column;
   min-height: 0;
   border-right: 1px solid var(--app-line);
+}
+/* 打开时的导航范围：主页 = 全部书单，分类页 = 该目录下的书单 */
+.be-scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--app-line);
+  background: color-mix(in srgb, var(--app-ink) 3%, transparent);
+}
+.be-scope strong {
+  font-family: var(--app-sans);
+  font-size: var(--app-fs-desc);
+  font-weight: 500;
+  color: var(--app-ink);
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.be-scope-count {
+  margin-left: auto;
+  flex: 0 0 auto;
+  font-family: var(--app-mono);
+  font-size: var(--app-fs-micro);
+  color: var(--app-dim);
+  letter-spacing: 0.08em;
 }
 .be-search {
   display: flex;

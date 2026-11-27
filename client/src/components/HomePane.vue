@@ -69,6 +69,14 @@ const categoryTitle = computed(() => {
   return activeCategory.value.name;
 });
 
+// 书目编辑台的范围：发现主页 = 全部书单；某个导航分类内 = 该目录下的书单
+const editorScopeCategoryId = computed(() =>
+  store.homeNav || store.activeCategoryId === 1 ? null : store.activeCategoryId
+);
+const editorScopeName = computed(() =>
+  editorScopeCategoryId.value == null ? '全部书单' : categoryTitle.value
+);
+
 const categoryCount = computed(() =>
   store.categories.filter(c => c.name !== '全部书籍').length
 );
@@ -149,9 +157,17 @@ function openEditor(id = null) {
   editorInitialId.value = id || null;
   editorOpen.value = true;
 }
-async function onEditorSaved(n) {
+async function onEditorSaved(payload) {
+  const ids = Array.isArray(payload?.ids) ? payload.ids : [];
+  const count = payload?.count ?? ids.length;
   await store.refreshBooks();
-  flash(`已保存 ${n} 本书的信息`);
+  // 把书架选中定位到刚编辑的那本：推荐语 / 作者 / 书名立刻回传到信息区，
+  // 不用用户自己再去书架上找（这就是「回传到相对应的书架文本位置」）
+  if (ids.length) {
+    const target = books.value.findIndex(b => b.id === ids[ids.length - 1]);
+    if (target >= 0) select(target);
+  }
+  flash(`已保存 ${count} 本书的信息`);
 }
 
 function openSearch() {
@@ -629,6 +645,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         :books="store.books"
         :categories="store.categories"
         :initial-id="editorInitialId"
+        :scope-category-id="editorScopeCategoryId"
+        :scope-name="editorScopeName"
         @close="editorOpen = false"
         @saved="onEditorSaved"
       />
