@@ -41,13 +41,18 @@ async function main() {
   check('空书库展示居中导入', await page.locator('.home-import').count() === 1);
   check('顶部横向书单已移除', await page.locator('.book-chip').count() === 0);
 
-  // 从发现主页导入 TXT：解析提示可见，完成后原地刷新书库、留在当前页（不再整页 reload）
-  const hintPromise = page.waitForSelector('.import-hint', { timeout: 10000 })
-    .then(() => page.locator('.import-hint').textContent());
+  // 从发现主页导入 TXT：选文件先弹「整理台」，确认后才解析入库；
+  // 解析提示可见，完成后原地刷新书库、留在当前页（不再整页 reload）
   await page.locator('.home-import input[type=file]').setInputFiles(txtPath);
+  await page.waitForSelector('.org-panel', { timeout: 10000 });
+  check('批量导入先进入整理台、未立即解析', await page.locator('.org-row').count() === 1 &&
+    await page.locator('.import-overlay').count() === 0);
+  const hintPromise = page.waitForSelector('.import-hint', { timeout: 15000 })
+    .then(() => page.locator('.import-hint').textContent());
+  await page.locator('.org-btn.primary').click();
   const hintText = await hintPromise;
   check('导入显示解析提示', /解析|骨架|缓存/.test(hintText), hintText);
-  await page.waitForSelector('.import-overlay', { state: 'hidden', timeout: 20000 });
+  await page.waitForSelector('.import-overlay', { state: 'hidden', timeout: 30000 });
   await page.waitForFunction(() => document.querySelectorAll('.shelf-book').length >= 1, null, { timeout: 10000 });
   check('导入后书籍出现在发现版面', await page.locator('.shelf-book').count() >= 1);
   check('导入后解析提示消失', await page.locator('.import-hint').count() === 0);

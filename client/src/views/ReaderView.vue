@@ -158,11 +158,15 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerleave', onWindowPointerLeave);
 });
 
-async function onImport(file) {
+// HomePane 的整理台已让用户在入库前逐本核对书名 / 作者 / 归属导航 / 推荐语，
+// 这里只负责按整理结果批量解析，并把「成功 N 本 / 失败清单」如实反馈。
+async function onImport(items) {
   try {
-    const categoryId = store.activeCategoryId === 1 || store.activeCategoryId === 'home'
-      ? null : store.activeCategoryId;
-    await store.importBook(file, { categoryId });
+    const result = await store.importBooks(items);
+    if (result.failed?.length) {
+      alert(`已加入 ${result.imported} / ${result.total} 本，以下未成功：\n` +
+        result.failed.map(f => `· ${f.name}：${f.error}`).join('\n'));
+    }
   } catch (e) {
     alert('导入失败：' + e.message);
     // 不再整页刷新：导入失败也保留当前分类与视图
@@ -174,6 +178,7 @@ async function onImport(file) {
   <div class="layout">
     <SideNav
       :categories="store.categories"
+      :books="store.books"
       :active-id="store.activeCategoryId"
       :collapsed="!!store.settings.sidebarCollapsed"
       :discover-active="store.libraryActive && store.homeNav"

@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import NavManager from './NavManager.vue';
 
 // 版本号与阶段由 vite.config.js 从根 package.json 注入，避免多处硬编码
 const APP_VERSION = __APP_VERSION__;
@@ -7,11 +8,15 @@ const APP_STAGE = __APP_STAGE__;
 
 const props = defineProps({
   categories: { type: Array, required: true },
+  books: { type: Array, default: () => [] },
   activeId: { type: [Number, String], default: 1 },
   collapsed: { type: Boolean, default: false },
   discoverActive: { type: Boolean, default: false },
 });
 const emit = defineEmits(['select', 'home', 'toggle', 'add', 'reorder', 'rename', 'remove']);
+
+// 导航管理：左下角「新建分类」旁打开集中管理浮层，复用分类行的同一批事件
+const managerOpen = ref(false);
 
 const newName = ref('');
 const showAdd = ref(false);
@@ -208,7 +213,7 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
         </div>
       </template>
 
-      <!-- 折叠态的新建入口：与图标同排，无分隔线 -->
+      <!-- 折叠态的新建 / 管理入口：与图标同排，无分隔线 -->
       <button
         v-if="collapsed"
         class="cat-item icon-mode add-icon"
@@ -220,6 +225,23 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
         <span class="cat-icon-wrap">
           <svg class="cat-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
+          </svg>
+        </span>
+      </button>
+      <button
+        v-if="collapsed"
+        class="cat-item icon-mode add-icon"
+        aria-label="导航管理"
+        @click="managerOpen = true"
+        @mouseenter="showTip($event, '导航管理')"
+        @mouseleave="hideTip"
+      >
+        <span class="cat-icon-wrap">
+          <svg class="cat-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" />
+            <circle cx="9" cy="6" r="2" />
+            <circle cx="15" cy="12" r="2" />
+            <circle cx="8" cy="18" r="2" />
           </svg>
         </span>
       </button>
@@ -238,9 +260,26 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
         />
         <button @click="add">确定</button>
       </template>
-      <button v-else class="add-btn" @click="showAdd = true">
-        <span aria-hidden="true">＋</span> 新建分类
-      </button>
+      <template v-else>
+        <button class="add-btn" @click="showAdd = true">
+          <span aria-hidden="true">＋</span> 新建分类
+        </button>
+        <button
+          class="manage-btn"
+          :class="{ on: managerOpen }"
+          aria-label="导航管理"
+          title="导航管理：集中重命名 / 排序 / 删除已有分类"
+          @click="managerOpen = true"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" />
+            <circle cx="9" cy="6" r="2" />
+            <circle cx="15" cy="12" r="2" />
+            <circle cx="8" cy="18" r="2" />
+          </svg>
+          <span>管理</span>
+        </button>
+      </template>
     </div>
 
     <div v-if="!collapsed" class="side-version" :title="'书斋 ' + APP_VERSION">
@@ -248,6 +287,20 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
       <span class="ver-num">v{{ APP_VERSION }}</span>
     </div>
   </aside>
+
+  <!-- 导航管理浮层：Teleport 到 body，避免被侧栏 overflow 裁剪（折叠态同理） -->
+  <Teleport to="body">
+    <NavManager
+      v-if="managerOpen"
+      :categories="categories"
+      :books="books"
+      @close="managerOpen = false"
+      @add="(name) => emit('add', name)"
+      @rename="(payload) => emit('rename', payload)"
+      @remove="(cat) => emit('remove', cat)"
+      @reorder="(ids) => emit('reorder', ids)"
+    />
+  </Teleport>
 
   <!-- 折叠态提示：teleport 到 body，z-index 独立，不被侧栏裁剪 -->
   <Teleport to="body">
@@ -573,6 +626,33 @@ html[data-ui="dark"] .cat-ops button.danger:hover:not(:disabled) { color: #ff7a6
   font-size: var(--app-fs-micro) !important;
   letter-spacing: 0.1em;
   border-style: dashed !important;
+}
+/* 导航管理：与「新建分类」并排，同高同视觉重量，实线边框区分于虚线新增 */
+.manage-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 9px !important;
+  font-family: var(--app-mono);
+  font-size: var(--app-fs-micro) !important;
+  letter-spacing: 0.08em;
+  color: var(--app-muted);
+  white-space: nowrap;
+}
+.manage-btn svg {
+  width: 13px;
+  height: 13px;
+  fill: var(--app-panel);
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.manage-btn:hover,
+.manage-btn.on {
+  color: var(--app-ink);
+  border-color: var(--app-ink) !important;
 }
 
 /* 版本徽标：阶段 + 语义化版本号，折叠态隐藏 */

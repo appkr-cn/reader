@@ -30,6 +30,7 @@ db.exec(`
     meta TEXT NOT NULL DEFAULT '{}',
     page_count INTEGER NOT NULL DEFAULT 0,
     summary TEXT DEFAULT '',
+    recommendation TEXT NOT NULL DEFAULT '',
     toc TEXT NOT NULL DEFAULT '[]',
     skeleton TEXT NOT NULL DEFAULT '{}',
     progress_chapter INTEGER NOT NULL DEFAULT 0,
@@ -74,6 +75,8 @@ if (!bookCols.includes('author_source')) db.exec("ALTER TABLE books ADD COLUMN a
 // 迁移：阅读形态（reflowable / fixed / slides）与格式特有元数据
 if (!bookCols.includes('rendition')) db.exec("ALTER TABLE books ADD COLUMN rendition TEXT NOT NULL DEFAULT 'reflowable'");
 if (!bookCols.includes('meta')) db.exec("ALTER TABLE books ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'");
+// 迁移：导入整理时填写的推荐语（书架模式选中书的信息区展示），幂等
+if (!bookCols.includes('recommendation')) db.exec("ALTER TABLE books ADD COLUMN recommendation TEXT NOT NULL DEFAULT ''");
 // 旧值归一：pre-paginated 是早期骨架里的写法，统一成 fixed
 db.exec("UPDATE books SET rendition = 'fixed' WHERE rendition = 'pre-paginated'");
 db.exec("UPDATE books SET rendition = 'fixed' WHERE source_type = 'pdf-image' AND rendition <> 'fixed'");

@@ -53,9 +53,12 @@ async function main() {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
   const chipCur = async () => (await page.locator('.home-chip .chip-cur').textContent()).trim();
+  // 批量导入流程：选文件 → 整理台 → 点「确认加入书架」才会解析入库
   const importFile = async (file) => {
-    const shown = page.waitForSelector('.import-hint', { state: 'visible', timeout: 15000 });
     await page.locator('.home-import input[type=file]').setInputFiles(file);
+    await page.waitForSelector('.org-panel', { timeout: 10000 });
+    const shown = page.waitForSelector('.import-hint', { state: 'visible', timeout: 15000 });
+    await page.locator('.org-btn.primary').click();
     await shown;
     await page.waitForSelector('.import-overlay', { state: 'hidden', timeout: 30000 });
   };

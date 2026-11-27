@@ -60,6 +60,7 @@ function cleanBook(row) {
     toc: (() => { try { return JSON.parse(row.toc || '[]'); } catch { return []; } })(),
     progressChapter: row.progress_chapter,
     progressOffset: row.progress_offset,
+    recommendation: row.recommendation || '',
     createdAt: row.created_at,
   };
 }
@@ -176,6 +177,8 @@ router.post('/import', uploadSingle, async (req, res) => {
     const titleSource = manualTitle ? 'manual' : detected.titleSource;
     const authorSource = manualAuthor ? 'manual' : detected.authorSource;
     const categoryId = req.body.categoryId ? Number(req.body.categoryId) : null;
+    // 导入整理阶段填写的推荐语（书架模式选中书的信息区展示）
+    const recommendation = String(req.body.recommendation || '').trim();
     // 以嗅探出的真实格式落盘（.txt 里装 docx 时不能按扩展名存），但同样走扩展名白名单之外的兜底
     const format = parsed.format || path.extname(originalname).slice(1).toLowerCase();
     const storedName = `${id}.${format}`;
@@ -187,11 +190,12 @@ router.post('/import', uploadSingle, async (req, res) => {
     fs.renameSync(tmpPath, path.join(uploadsDir, storedName));
 
     const save = db.transaction(() => {
-      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, source_type, rendition, meta, page_count, toc, skeleton, title_source, author_source, created_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, source_type, rendition, meta, page_count, toc, skeleton, title_source, author_source, recommendation, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(id, title, author, categoryId, format, originalname, sourceType,
           skeleton.rendition, JSON.stringify(meta || {}), pageCount,
-          JSON.stringify(toc || []), JSON.stringify(skeleton), titleSource, authorSource, new Date().toISOString());
+          JSON.stringify(toc || []), JSON.stringify(skeleton), titleSource, authorSource,
+          recommendation, new Date().toISOString());
       const ins = db.prepare('INSERT INTO chapters (book_id, chapter_index, title, text, body, blocks, notes) VALUES (?, ?, ?, ?, ?, ?, ?)');
       chapters.forEach((c, i) => ins.run(
         id, i, c.title, c.text || '', (c.body || []).join('\n\n'),
@@ -203,6 +207,7 @@ router.post('/import', uploadSingle, async (req, res) => {
     res.status(201).json({
       id, title, author, chapterCount: chapters.length, format,
       rendition: skeleton.rendition, encoding: meta?.encoding || null, skeleton,
+      categoryId, recommendation,
     });
   } catch (err) {
     // 未预期的解析异常保留堆栈，方便从服务日志定位具体格式与文件
@@ -373,7 +378,7 @@ router.put('/:id/progress', (req, res) => {
 router.put('/:id', (req, res) => {
   const fields = [];
   const values = [];
-  for (const key of ['title', 'author', 'categoryId']) {
+  for (const key of ['title', 'author', 'categoryId', 'recommendation']) {
     if (req.body[key] !== undefined) {
       const col = key === 'categoryId' ? 'category_id' : key;
       fields.push(`${col} = ?`);

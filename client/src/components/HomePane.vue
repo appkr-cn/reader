@@ -3,6 +3,7 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useReaderStore } from '../stores/reader';
 import BookShelf3D from './BookShelf3D.vue';
 import BookCoverGrid from './BookCoverGrid.vue';
+import ImportOrganize from './ImportOrganize.vue';
 
 const emit = defineEmits(['import', 'home']);
 const store = useReaderStore();
@@ -119,10 +120,21 @@ async function openBook(book) {
   await store.openBook(book.id);
 }
 function pickFile() { fileInput.value?.click(); }
+// 批量导入：一次可多选，选中后「先整理、不解析」——把 File 列表交给整理台，
+// 用户在里面逐本填书名 / 作者 / 归属导航 / 推荐语，确认后才 emit 给父级批量入库。
+const organizeFiles = ref([]);
+const defaultCategoryId = computed(() =>
+  store.homeNav || store.activeCategoryId === 1 ? null : store.activeCategoryId
+);
 function onFile(e) {
-  const file = e.target.files?.[0];
-  if (file) emit('import', file);
+  const files = Array.from(e.target.files || []);
   e.target.value = '';
+  if (files.length) organizeFiles.value = files;
+}
+function closeOrganize() { organizeFiles.value = []; }
+function confirmOrganize(items) {
+  organizeFiles.value = [];
+  emit('import', items);
 }
 
 function openSearch() {
@@ -216,6 +228,8 @@ watch(() => `${store.activeCategoryId}|${store.homeNav}`, () => { selected.value
 watch(view, () => { selected.value = []; manage.value = false; confirmOpen.value = false; });
 
 function onKey(e) {
+  // 整理台打开时快捷键全部让给它（它自己处理 ESC / 输入框）
+  if (organizeFiles.value.length) return;
   if (e.key === 'Escape') {
     if (confirmOpen.value) { confirmOpen.value = false; return; }
     if (searchOpen.value) { closeSearch(); return; }
@@ -270,14 +284,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           <path d="M15.8 15.8 20 20" />
         </svg>
       </button>
-      <label class="home-import" title="导入 PDF / MD / TXT">
+      <label class="home-import" title="批量导入：一次可选多本，先整理再入库">
         <span class="import-ico" aria-hidden="true">＋</span>
         <span>导入</span>
         <input
           ref="fileInput"
           type="file"
+          multiple
           accept=".pdf,.txt,.md,.markdown,.docx,.epub,.pptx"
-          aria-label="导入文件"
+          aria-label="批量导入文件（可多选）"
           @change="onFile"
         />
       </label>
@@ -355,6 +370,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                 <p class="info-kicker app-label">NO.{{ pad3(index + 1) }}</p>
                 <h3 class="info-title">{{ current.title }}</h3>
                 <p class="info-meta">{{ current.author || '未署名' }}</p>
+                <!-- 导入整理时填写的推荐语：紧跟书名、落在「开始阅读」这一信息区内 -->
+                <p v-if="current.recommendation" class="info-reco">
+                  <span class="reco-mark" aria-hidden="true">“</span>{{ current.recommendation }}
+                </p>
               </div>
               <button class="open-btn app-cut" @click="openBook(current)">
                 <span>{{ currentProgress > 0 ? '继续阅读' : '开始阅读' }}</span>
@@ -535,6 +554,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         </section>
       </div>
     </Transition>
+    <!-- 批量导入整理台：选完文件先整理，确认后才解析入库 -->
+    <ImportOrganize
+      v-if="organizeFiles.length"
+      :files="organizeFiles"
+      :categories="store.categories"
+      :default-category-id="defaultCategoryId"
+      @close="closeOrganize"
+      @confirm="confirmOrganize"
+    />
+
     <!-- 批量删除确认 -->
     <Transition name="fade">
       <div v-if="confirmOpen" class="confirm-layer" @click.self="confirmOpen = false">
@@ -942,6 +971,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .info-meta i { width: 2px; height: 2px; background: currentColor; border-radius: 50%; }
 .info-meta .status { color: var(--app-muted); }
 .info-meta .status.reading { color: var(--app-accent-strong); }
+/* 推荐语：书名 / 作者之下的引文行，属于「开始阅读」信息区，不额外开卡片 */
+.info-reco {
+  margin: 10px 0 0;
+  padding: 4px 0 4px 14px;
+  border-left: 2px solid var(--app-accent-strong);
+  max-width: 620px;
+  font-family: var(--app-serif);
+  font-size: var(--app-fs-desc);
+  line-height: 1.7;
+  color: var(--app-muted);
+  overflow-wrap: anywhere;
+}
+.reco-mark {
+  margin-right: 3px;
+  font-family: var(--app-serif);
+  font-size: 18px;
+  line-height: 1;
+  color: var(--app-accent-strong);
+  opacity: 0.7;
+}
 .info-track {
   height: 2px;
   margin-top: 12px;

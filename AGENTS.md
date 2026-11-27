@@ -126,6 +126,28 @@
   规矩见 `docs/design-system.md` 07 书架版面（V5 可滚动横排）。
 - 分类管理统一在左侧导航：分类行「⋯」展开行内操作条（重命名 / 删除 / 上移下移），
   默认分类「全部书籍」不可改名或删除；阅读页内容管理浮层只保留书籍操作，不要加回分类块。
+- **导航管理**：左下角「新建分类」旁另有「管理」入口 → `NavManager.vue`（`Teleport to body` +
+  `position: fixed` 浮层），集中做重命名 / 删除 / 上下移 / 新增，每行显示 `N 本`；
+  默认分类「全部书籍」不可改名 / 删除 / 移动且固定首位；折叠态给同构图标入口。
+  两种入口复用 `SideNav` 的 `add / rename / remove / reorder` 事件，不重复实现业务逻辑；
+  浮层不能放进 `.cat-list` 这类 `overflow` 滚动容器。
+- **导入先整理、后解析**：右上角导入为 `multiple` 多选；选完文件只打开 `ImportOrganize.vue`
+  整理台，**禁止立刻调用 `/api/books/import`**。整理台逐本提供「书名精简重命名 / 作者 /
+  归属导航分类 / 推荐语」四个可编辑字段，另有「统一归类 / 追加文件 / 移除文件」；
+  只有点 `.org-btn.primary`（确认加入书架）才 `emit('confirm', items)` → `store.importBooks(items)`
+  逐本解析。`refineTitle()` 只做保守清理（去扩展名 / 括号注释 / 开头编号 / 版本噪声），
+  不改下划线、连字符与中文书名，避免误伤既有识别结果；真正的精简由用户手动完成。
+  追加的草稿沿用当前「统一归类」选择，不要退回初始默认分类。
+- **批量导入失败清单**：`importBooks()` 逐本 try/catch，单本失败不阻断其余，返回
+  `{ total, imported, failed }`；`ReaderView.onImport()` 用 alert 列出失败书目与原因。
+  导入提示文案保留「解析 / 骨架」关键词（既有 `import-hint` 断言依赖它）。
+- **推荐语**：`books.recommendation` 由导入整理写入，`cleanBook` / 列表 / 详情 / `PUT /books/:id`
+  都要带上；`HomePane` 书架信息区在书名、作者之后用 `.info-reco` 展示（书名后、「开始阅读」
+  同一信息区内），空值不渲染。宫格卡片与搜索结果仍只呈现书名 + 作者。
+- **改导入 UI 流程必须同步 3 个旧 UI 导入脚本**：`tests/e2e.mjs`、`tests/import-quality.mjs`、
+  `tests/import-stay.mjs` 的导入步骤都要按「选文件 → 等 `.org-panel` → 点 `.org-btn.primary`
+  → 等 `.import-hint` / `.import-overlay` 隐藏」走；新增专项 `tests/import-organize.mjs`、
+  `tests/nav-manager.mjs` 一并纳入全套回归。
 - 导航折叠态（68px）禁止在 `.cat-list` 内做绝对定位浮层：提示必须 `Teleport to body` +
   `position: fixed`，否则会被滚动容器裁剪、层级压不住正文；折叠态底部也不放带 `border-top` 的常驻横条。
 - 书名 / 作者识别统一走 `server/src/services/metadata.js`（规则见 `docs/metadata.md`），

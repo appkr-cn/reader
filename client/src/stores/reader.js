@@ -256,6 +256,41 @@ export const useReaderStore = defineStore('reader', {
       }
     },
 
+    // 批量导入整理台确认后调用：逐本解析入库，逐本更新进度，最后只刷新一次书库。
+    // 单本失败不阻断其余导入，返回成功数与失败清单供 UI 提示。
+    async importBooks(items) {
+      const list = Array.isArray(items) ? items : [];
+      if (!list.length) return { total: 0, imported: 0, failed: [] };
+      this.importing = true;
+      const failed = [];
+      let imported = 0;
+      try {
+        for (let i = 0; i < list.length; i++) {
+          const it = list[i];
+          this.importHint = `正在解析文件、建立目录与骨架（第 ${i + 1} / ${list.length} 本：${it.title || it.fileName || ''}）…`;
+          try {
+            await api.books.import(it.file, {
+              title: it.title,
+              author: it.author,
+              categoryId: it.categoryId,
+              recommendation: it.recommendation,
+            });
+            imported++;
+          } catch (err) {
+            failed.push({ name: it.title || it.fileName || '未命名', error: err.message });
+          }
+        }
+        this.importHint = '解析完成，正在刷新书库…';
+        this.books = await api.books.list();
+        // 让「解析完成」反馈短暂停留，避免提示一闪而过
+        await new Promise(resolve => setTimeout(resolve, 600));
+        return { total: list.length, imported, failed };
+      } finally {
+        this.importing = false;
+        this.importHint = '';
+      }
+    },
+
     async removeBook(id) {
       await api.books.remove(id);
       if (this.currentBook?.id === id) {

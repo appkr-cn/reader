@@ -131,7 +131,10 @@ async function main() {
   await page.waitForSelector('.side.collapsed');
   await page.waitForTimeout(400);
   check('折叠态无底部横条', await page.locator('.collapsed-foot').count() === 0);
-  check('折叠态新建入口在列表内', await page.locator('.cat-list .add-icon').count() === 1);
+  // 折叠态有两个同构图标：新建分类 + 导航管理，按 aria-label 区分
+  check('折叠态新建与管理入口都在列表内',
+    await page.locator('.cat-list .add-icon[aria-label="新建分类"]').count() === 1 &&
+    await page.locator('.cat-list .add-icon[aria-label="导航管理"]').count() === 1);
 
   await page.locator('.cat-item').nth(1).hover();
   await page.waitForTimeout(400);
@@ -155,7 +158,7 @@ async function main() {
   check('折叠态提示未被视口裁切', tip.left + tip.width <= tip.viewport, JSON.stringify(tip));
 
   // 折叠态新建：点 + 展开并聚焦输入
-  await page.locator('.add-icon').click();
+  await page.locator('.add-icon[aria-label="新建分类"]').click();
   await page.waitForFunction(() => !document.querySelector('.side.collapsed'), null, { timeout: 5000 });
   await page.waitForTimeout(300);
   const addFocused = await page.evaluate(() => document.activeElement?.closest('.side-add') !== null);
