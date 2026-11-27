@@ -45,15 +45,15 @@ async function main() {
   check('发现版面不渲染封面宫格', await page.locator('.cover-card').count() === 0);
 
   // 1b) 左上角品牌图标：从宫格跳回发现主页
-  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.locator('.dock button', { hasText: '宫格' }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
-  check('底部书架入口可达宫格', await page.locator('.cover-card').count() >= 3);
+  check('底部「宫格」入口可达封面宫格', await page.locator('.cover-card').count() >= 3);
   await page.locator('.brand-home').click();
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
   check('点左上角图标跳回发现主页', await page.locator('.shelf-book').count() >= 3 && await page.locator('.cover-card').count() === 0);
 
   // 切回宫格，继续验证宫格流程
-  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.locator('.dock button', { hasText: '宫格' }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
   const tinyFonts = await page.evaluate(() => {
     const sels = ['.app-label', '.sec-count', '.dock button', '.stat .app-label', '.brand-text small', '.cat-no'];
@@ -80,7 +80,7 @@ async function main() {
   check('返回落到发现主页', await page.locator('.shelf-book').count() >= 3 && await page.locator('.reader').count() === 0);
 
   // 3) 发现页：横排书脊陈列（已在发现版面，点击仍幂等）
-  await page.locator('.dock button', { hasText: '发现' }).click();
+  await page.locator('.dock button', { hasText: '书脊' }).click();
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
   check('书架渲染', await page.locator('.shelf-book').count() >= 3);
   check('默认不选中任何书',
@@ -201,7 +201,7 @@ async function main() {
   check('阅读中点分类回到宫格', await page.locator('.cover-card').count() >= 3 && await page.locator('.reader').count() === 0);
 
   // 5) 搜索：/ → 输入 → Enter
-  await page.locator('.dock button', { hasText: '发现' }).click();
+  await page.locator('.dock button', { hasText: '书脊' }).click();
   await page.waitForSelector('.shelf-book');
   const targetTitle = (await page.locator('.info-title').textContent()).trim();
   await page.locator('.home-top .search-btn').click();

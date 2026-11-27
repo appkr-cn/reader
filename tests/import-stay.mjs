@@ -1,6 +1,6 @@
-// 专项回归：导入后留在当前导航页 + 面包屑点击回主页
+// 专项回归：导入后留在当前导航页 + 面包屑只在发现页可点回主页
 // 对应反馈：「在指定导航页内，导入文件后跳到主页了，我想它留在当前页」
-//           「发现页的面包屑，书斋-发现，指向了全部书籍……应该点击这个区域的发现是跳到主页」
+//           「发现页面包屑点发现跳到主页；其他导航页不该也跳回主页，只做文本展示」
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -102,14 +102,22 @@ async function main() {
     !!imported && Number(imported.categoryId) === Number(cat.id),
     JSON.stringify({ categoryId: imported?.categoryId, expect: cat.id }));
 
-  // ---------- C. 从分类页点面包屑：应回到发现主页，而非全部书籍宫格 ----------
+  // ---------- C. 分类页面包屑只做位置文本：点击不再跳回主页 ----------
+  const catChip = await page.locator('.home-chip').evaluate((e) => ({
+    tag: e.tagName.toLowerCase(),
+    cursor: getComputedStyle(e).cursor,
+    label: e.querySelector('.chip-cur')?.textContent.trim(),
+  }));
+  check('分类页面包屑是纯文本（非按钮）',
+    catChip.tag !== 'button' && catChip.cursor === 'default', JSON.stringify(catChip));
+  check('分类页面包屑标注当前分类', catChip.label === CAT, catChip.label);
   await page.locator('.home-chip').click();
   await page.waitForTimeout(350);
-  check('分类页点面包屑回到发现主页',
-    await page.locator('.shelf-book').count() >= 4 && await page.locator('.cover-card').count() === 0);
-  check('面包屑回主页后标注发现', await chipCur() === '发现', await chipCur());
+  check('分类页点面包屑仍留在当前分类页',
+    await page.locator('.cover-card').count() >= 1 && await page.locator('.shelf-book').count() === 0);
+  check('分类页点面包屑不跳回发现主页', await chipCur() === CAT, await chipCur());
   const after = await (await fetch(`${API}/books`)).json();
-  check('回主页显示全部书籍（含新导入书）', after.length === 4, String(after.length));
+  check('书库含新导入书（共 4 本）', after.length === 4, String(after.length));
 
   check('无控制台错误', errors.length === 0, errors.slice(0, 3).join(' | '));
 

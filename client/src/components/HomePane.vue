@@ -47,7 +47,7 @@ async function reidentify() {
   }
 }
 
-// 书架页形态由 store 统一管理：默认 grid（宫格），可切 discover（3D 发现）
+// 书架页形态由 store 统一管理：grid 书封宫格 / discover 横排书脊，纯展示、不决定导航归属
 const view = computed(() => store.libraryView);
 
 function byNewest(list) {
@@ -233,12 +233,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     <div class="home-fx" aria-hidden="true"></div>
 
     <header class="home-top">
-      <button class="home-chip" title="回到主页（发现）" @click="store.goHome()">
+      <!-- 发现页本就在主页，chip 可点回主页（幂等）；
+           分类页只做位置文本：不再挂一个隐藏的「回主页」跳转，
+           回主页统一交给左上角品牌图标与左侧 #0 发现 -->
+      <component
+        :is="store.homeNav ? 'button' : 'div'"
+        class="home-chip"
+        :class="{ 'is-static': !store.homeNav }"
+        :type="store.homeNav ? 'button' : null"
+        :title="store.homeNav ? '回到主页（发现）' : null"
+        :aria-current="store.homeNav ? null : 'page'"
+        @click="store.homeNav && store.goHome()"
+      >
         <span class="chip-dot" aria-hidden="true"></span>
         <span class="chip-root">书斋</span>
         <span class="chip-sep" aria-hidden="true">/</span>
         <span class="chip-cur">{{ store.homeNav ? '发现' : categoryTitle }}</span>
-      </button>
+      </component>
       <span class="app-label top-label">READING / ARCHIVE</span>
       <span class="top-spacer"></span>
       <button
@@ -300,26 +311,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
         <!-- 目录 -->
         <div v-else class="catalog">
+          <!-- 区块头只做栏目标识；版式切换统一收敛到底部 dock 一处，
+               不再与左侧「发现 / 全部书籍」导航撞名，也不重复放第二组切换 -->
           <header class="sec-head">
             <span class="sec-idx">01</span>
             <span class="app-label">CATALOG</span>
             <span class="app-dots" aria-hidden="true"></span>
-            <div class="view-switch" role="tablist" aria-label="视图">
-              <button
-                role="tab"
-                :aria-selected="view === 'grid'"
-                :class="{ on: view === 'grid' }"
-                title="切换为书架宫格（留在当前页）"
-                @click="goShelf"
-              >书架</button>
-              <button
-                role="tab"
-                :aria-selected="view === 'discover'"
-                :class="{ on: view === 'discover' }"
-                title="切换为书脊形式（留在当前页）"
-                @click="goDiscover"
-              >发现</button>
-            </div>
           </header>
 
           <div class="sec-title-row">
@@ -413,27 +410,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <button class="mb-btn ghost" @click="toggleManage">完成</button>
     </div>
 
-    <nav v-if="!manage" class="dock" aria-label="视图切换与工具">
-      <button :class="{ on: view === 'grid' && !meOpen }" title="切换为书架宫格（留在当前页）" @click="goShelf">
+    <!-- 唯一的版式切换入口：只说「这批书怎么摆」，用纯版式名，
+         不再借用左侧导航的「发现 / 书架」；竖线后是全局工具 -->
+    <nav v-if="!manage" class="dock" aria-label="工具与版式切换">
+      <button class="dock-view" :class="{ on: view === 'grid' && !meOpen }" title="切换为书封宫格版式（留在当前页）" @click="goShelf">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 4.5h4v15H4zM9.5 4.5h4v15h-4zM15 4.5h5v15h-5z" />
         </svg>
-        <span>书架</span>
+        <span>宫格</span>
       </button>
-      <button :class="{ on: view === 'discover' && !meOpen }" title="切换为书脊形式（留在当前页）" @click="goDiscover">
+      <button class="dock-view" :class="{ on: view === 'discover' && !meOpen }" title="切换为横排书脊版式（留在当前页）" @click="goDiscover">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="8.5" />
           <path d="M15.5 8.5l-2 5-5 2 2-5z" />
         </svg>
-        <span>发现</span>
+        <span>书脊</span>
       </button>
-      <button @click="pickFile">
+      <span class="dock-sep" aria-hidden="true"></span>
+      <button class="dock-tool" @click="pickFile">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4l2 2.5h8A1.5 1.5 0 0 1 20.5 9v9A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z" />
         </svg>
         <span>本地</span>
       </button>
-      <button :class="{ on: meOpen }" @click="meOpen = !meOpen">
+      <button class="dock-tool" :class="{ on: meOpen }" @click="meOpen = !meOpen">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="8.5" r="3.6" />
           <path d="M4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6" />
@@ -620,6 +620,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   transition: border-color 0.2s var(--app-ease);
 }
 .home-chip:hover { border-color: var(--app-line-strong); }
+/* 分类页：面包屑只做位置文本，去掉一切「可点」的视觉暗示 */
+.home-chip.is-static {
+  cursor: default;
+  border-color: transparent;
+  background: transparent;
+}
+.home-chip.is-static:hover { border-color: transparent; }
 .chip-dot { width: 6px; height: 6px; background: var(--app-accent); }
 .chip-root { font-weight: 600; letter-spacing: 0.04em; }
 .chip-sep { color: var(--app-dim); }
@@ -724,20 +731,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   letter-spacing: 0.02em;
 }
 .sec-head .app-label { color: var(--app-muted); font-size: var(--app-fs-micro); }
-.view-switch { display: flex; gap: 2px; }
-.view-switch button {
-  border: 0;
-  background: transparent;
-  padding: 4px 8px;
-  font-family: var(--app-mono);
-  font-size: var(--app-fs-micro);
-  letter-spacing: 0.1em;
-  color: var(--app-dim);
-  cursor: pointer;
-  border-bottom: 1px solid transparent;
-}
-.view-switch button:hover { color: var(--app-muted); }
-.view-switch button.on { color: var(--app-ink); border-bottom-color: var(--app-accent-strong); }
 
 .sec-title-row {
   display: flex;
@@ -1179,7 +1172,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   position: relative;
   transition: color 0.18s, background 0.18s;
 }
-.dock button:last-child { border-right: 0; }
+.dock button:last-of-type { border-right: 0; }
+/* 「版式」与「工具」分组：一条竖线，避免四个按钮看起来是同一类操作 */
+.dock-sep {
+  flex: 0 0 1px;
+  align-self: stretch;
+  margin: 11px 0;
+  background: var(--app-line-strong);
+}
 .dock button svg {
   width: 17px; height: 17px; fill: none; stroke: currentColor;
   stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round;

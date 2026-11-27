@@ -58,7 +58,7 @@ async function main() {
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
   check('主页默认落在发现版面', await page.locator('.shelf-book').count() >= 1);
   const toShelf = async () => {
-    await page.locator('.dock button', { hasText: '书架' }).click();
+    await page.locator('.dock button', { hasText: '宫格' }).click();
     await page.waitForSelector('.cover-card', { timeout: 8000 });
   };
   await toShelf();

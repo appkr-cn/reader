@@ -37,7 +37,7 @@ async function main() {
   check('侧栏含发现入口', await page.locator('.discover-item').count() === 1);
   check('默认落在发现主页（空库空态）', (await page.locator('.empty-title').textContent()) === '书架还是空的');
   check('面包屑标注发现', (await page.locator('.home-chip .chip-cur').textContent()).trim() === '发现');
-  check('顶部导航含书架面包屑', await page.locator('.home-chip').count() === 1);
+  check('顶部含位置面包屑', await page.locator('.home-chip').count() === 1);
   check('空书库展示居中导入', await page.locator('.home-import').count() === 1);
   check('顶部横向书单已移除', await page.locator('.book-chip').count() === 0);
 
@@ -55,7 +55,7 @@ async function main() {
   check('导入后仍无横向书单', await page.locator('.book-chip').count() === 0);
 
   // 切到书架宫格，点封面进入阅读流程
-  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.locator('.dock button', { hasText: '宫格' }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
   await page.locator('.cover-card').first().click();
   await page.waitForSelector('.reader', { timeout: 8000 });
@@ -313,13 +313,22 @@ async function main() {
   await page.locator('.cat-item').nth(1).click();
   await page.waitForTimeout(400);
   check('从空分类切回全部书籍', await page.locator('.cover-card').count() >= 1);
+  // 分类页面包屑只做位置文本：不是按钮、无「可点」暗示，点击也不该跳回主页
+  const catChip = await page.locator('.home-chip').evaluate((e) => ({
+    tag: e.tagName.toLowerCase(),
+    cursor: getComputedStyle(e).cursor,
+    label: e.querySelector('.chip-cur')?.textContent.trim(),
+  }));
+  check('分类页面包屑是纯文本（非按钮）',
+    catChip.tag !== 'button' && catChip.cursor === 'default', JSON.stringify(catChip));
+  check('分类页面包屑标注当前分类', catChip.label === '全部书籍', JSON.stringify(catChip));
   await page.locator('.home-chip').click();
   await page.waitForTimeout(400);
-  check('面包屑回到发现主页而非全部书籍宫格',
-    await page.locator('.shelf-book').count() >= 1 && await page.locator('.cover-card').count() === 0
-    && (await page.locator('.home-chip .chip-cur').textContent()).trim() === '发现');
+  check('分类页点面包屑仍留在当前分类页',
+    await page.locator('.cover-card').count() >= 1 && await page.locator('.shelf-book').count() === 0
+    && (await page.locator('.home-chip .chip-cur').textContent()).trim() === '全部书籍');
   // 回宫格继续进度流程
-  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.locator('.dock button', { hasText: '宫格' }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
 
   // 进度保存（后端验证）
@@ -333,7 +342,7 @@ async function main() {
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.querySelectorAll('.shelf-book').length >= 1, null, { timeout: 8000 });
   check('刷新后默认回到发现主页', await page.locator('.shelf-book').count() >= 1 && await page.locator('.reader').count() === 0);
-  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.locator('.dock button', { hasText: '宫格' }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
   await page.locator('.cover-card').first().click();
   await page.waitForFunction(() => document.querySelector('.chapter-title')?.textContent.includes('第二章'), null, { timeout: 8000 });

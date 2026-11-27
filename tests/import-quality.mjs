@@ -38,7 +38,7 @@ async function main() {
     await page.waitForSelector('.import-overlay', { state: 'hidden', timeout: 30000 });
   };
   const toShelf = async () => {
-    await page.locator('.dock button', { hasText: '书架' }).click();
+    await page.locator('.dock button', { hasText: '宫格' }).click();
     await page.waitForSelector('.cover-card', { timeout: 8000 });
   };
 

@@ -1,9 +1,12 @@
-// 专项回归：书架宫格 / 书脊形态切换只在「当前导航页」内部完成
-// 对应反馈：「在选定导航页内，点击右上角和底部导航的发现/书架两个链接，
-//            自动跳到了主导航 00 发现这个页……书架宫格和书脊形式的切换应该在当前导航页内部完成」
+// 专项回归：宫格 / 书脊版式切换只在「当前导航页」内部完成
+// 对应反馈：「左侧发现 / 全部书籍导航打开后，右侧书架-发现两个按钮和导航重复……
+//            需要重新梳理，避免重复多余的功能或展示」
+//           「除发现页的面包屑回到主页外，其他导航也都回到主页，这似乎不对」
 //
 // 核心契约：libraryView 只是「内容形态」，不得驱动导航归属（左侧高亮 / 面包屑 / 栏目标题）。
 // 导航归属由 store.homeNav 独立表达：true = 发现主页（#0 发现），false = 某个分类页。
+// 版式切换只保留底部 dock 一处，且用纯版式名「宫格 / 书脊」，不再与左侧导航撞名；
+// 分类页面包屑只做位置文本，不再挂隐藏的「回主页」跳转；发现页仍可点且幂等。
 import { chromium } from 'playwright-core';
 
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
@@ -97,96 +100,122 @@ async function main() {
     atHome(home0) && home0.shelf >= ALL_COUNT && home0.cover === 0, navOf(home0));
   const homeNavKey = navOf(home0);
 
-  // ---------- A. 发现主页内切「书架」：只变形态，导航归属不得变成「全部书籍」分类页 ----------
-  await page.locator('.view-switch button', { hasText: '书架' }).click();
+  // ---------- A0. 版式切换去重：只有底部 dock 一处，且用纯版式名 ----------
+  check('② 区块头不再重复放第二组版式切换',
+    await page.locator('.view-switch').count() === 0);
+  const dockViews = (await page.locator('.dock button.dock-view').allTextContents()).map(s => s.trim());
+  check('③ 版式按钮只一组、名为「宫格 / 书脊」',
+    dockViews.length === 2 && dockViews.join('|') === '宫格|书脊', dockViews.join('|'));
+
+  // ---------- A. 发现主页内切「宫格」：只变形态，导航归属不得变成分类页 ----------
+  await page.locator('.dock button', { hasText: '宫格' }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
   const homeGrid = await snap();
-  check('② 主页点右上角「书架」→ 变为宫格', homeGrid.cover >= ALL_COUNT && homeGrid.shelf === 0,
+  check('④ 主页点 dock「宫格」→ 变为宫格', homeGrid.cover >= ALL_COUNT && homeGrid.shelf === 0,
     `cover=${homeGrid.cover} shelf=${homeGrid.shelf}`);
-  check('③ 主页切宫格后导航归属不变（仍高亮 #0 发现，非「全部书籍」）',
+  check('⑤ 主页切宫格后导航归属不变（仍高亮 #0 发现，非「全部书籍」）',
     navOf(homeGrid) === homeNavKey, `${navOf(homeGrid)} != ${homeNavKey}`);
 
-  // ---------- B. 底部 dock 来回切，导航归属始终不变 ----------
-  await page.locator('.dock button', { hasText: '发现' }).click();
+  // ---------- B. dock 来回切，导航归属始终不变 ----------
+  await page.locator('.dock button', { hasText: '书脊' }).click();
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
-  check('④ 主页 dock「发现」→ 回书脊且导航不变',
+  check('⑥ 主页 dock「书脊」→ 回书脊且导航不变',
     (await snap()).shelf >= ALL_COUNT && navOf(await snap()) === homeNavKey);
-  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.locator('.dock button', { hasText: '宫格' }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
-  await page.locator('.dock button', { hasText: '发现' }).click();
+  await page.locator('.dock button', { hasText: '书脊' }).click();
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
-  check('⑤ 主页内反复来回切换，导航归属始终不变', navOf(await snap()) === homeNavKey);
+  check('⑦ 主页内反复来回切换，导航归属始终不变', navOf(await snap()) === homeNavKey);
 
   // ---------- C. 进入指定分类页 ----------
   await page.locator('.cat-item', { hasText: CAT_A }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
   const cat0 = await snap();
-  check('⑥ 进入分类页：宫格 + 面包屑/标题/高亮都是该分类',
+  check('⑧ 进入分类页：宫格 + 面包屑/标题/高亮都是该分类',
     atCat(cat0, CAT_A) && cat0.cover === A_COUNT && cat0.shelf === 0,
     `${navOf(cat0)} cover=${cat0.cover}`);
   const catNavKey = navOf(cat0);
 
-  // ---------- D. 核心：在分类页点「发现」切书脊，绝不能跳到主导航 00 发现 ----------
-  await page.locator('.view-switch button', { hasText: '发现' }).click();
+  // ---------- D. 核心：在分类页点「书脊」，绝不能跳到主导航 00 发现 ----------
+  await page.locator('.dock button', { hasText: '书脊' }).click();
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
   const catShelf = await snap();
-  check('⑦ 分类页点右上角「发现」→ 变为书脊形态', catShelf.shelf > 0 && catShelf.cover === 0,
+  check('⑨ 分类页点 dock「书脊」→ 变为书脊形态', catShelf.shelf > 0 && catShelf.cover === 0,
     `shelf=${catShelf.shelf} cover=${catShelf.cover}`);
-  check('⑧ 书脊只展示当前分类的书（不是全部书籍）', catShelf.shelf === A_COUNT, String(catShelf.shelf));
-  check('⑨ 分类页切书脊后导航归属不变（不跳 #0 发现、面包屑/标题仍为分类名）',
+  check('⑩ 书脊只展示当前分类的书（不是全部书籍）', catShelf.shelf === A_COUNT, String(catShelf.shelf));
+  check('⑪ 分类页切书脊后导航归属不变（不跳 #0 发现、面包屑/标题仍为分类名）',
     navOf(catShelf) === catNavKey, `${navOf(catShelf)} != ${catNavKey}`);
-  check('⑩ 未伪装成「最近更新」', catShelf.title === CAT_A, catShelf.title);
+  check('⑫ 未伪装成「最近更新」', catShelf.title === CAT_A, catShelf.title);
 
   // ---------- E. 分类页内来回切形态，导航归属始终不变 ----------
-  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.locator('.dock button', { hasText: '宫格' }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
   const catGrid = await snap();
-  check('⑪ 分类页 dock「书架」→ 回宫格且只显示当前分类',
+  check('⑬ 分类页 dock「宫格」→ 回宫格且只显示当前分类',
     catGrid.cover === A_COUNT && navOf(catGrid) === catNavKey,
     `cover=${catGrid.cover} ${navOf(catGrid)}`);
-  await page.locator('.dock button', { hasText: '发现' }).click();
+  await page.locator('.dock button', { hasText: '书脊' }).click();
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
-  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.locator('.dock button', { hasText: '宫格' }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
-  check('⑫ 分类页内反复来回切换，导航归属始终不变', navOf(await snap()) === catNavKey);
+  check('⑭ 分类页内反复来回切换，导航归属始终不变', navOf(await snap()) === catNavKey);
 
   // ---------- F. 换到另一个分类，形态切换同样不跳页 ----------
   await page.locator('.cat-item', { hasText: CAT_B }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
   const catB0 = await snap();
-  check('⑬ 切到分类乙：宫格 + 正确导航归属',
+  check('⑮ 切到分类乙：宫格 + 正确导航归属',
     atCat(catB0, CAT_B) && catB0.cover === B_COUNT, `${navOf(catB0)} cover=${catB0.cover}`);
-  const catBNavKey = navOf(catB0);
-  await page.locator('.view-switch button', { hasText: '发现' }).click();
+  await page.locator('.dock button', { hasText: '书脊' }).click();
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
   const catBShelf = await snap();
-  check('⑭ 分类乙切书脊仍留在分类乙',
-    catBShelf.shelf === B_COUNT && navOf(catBShelf) === catBNavKey,
+  check('⑯ 分类乙切书脊仍留在分类乙',
+    catBShelf.shelf === B_COUNT && navOf(catBShelf) === navOf(catB0),
     `shelf=${catBShelf.shelf} ${navOf(catBShelf)}`);
 
   // ---------- G. 只有显式的「回主页」入口才真正改变导航归属 ----------
   await page.locator('.discover-item').click();
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
   const backByNav = await snap();
-  check('⑮ 点左侧 #0 发现 → 真正回发现主页（全部书籍书脊）',
+  check('⑰ 点左侧 #0 发现 → 真正回发现主页（全部书籍书脊）',
     atHome(backByNav) && backByNav.shelf >= ALL_COUNT, `${navOf(backByNav)} shelf=${backByNav.shelf}`);
 
   await page.locator('.cat-item', { hasText: CAT_A }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
   await page.locator('.brand-home').click();
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
-  check('⑯ 点左上角品牌图标 → 回发现主页', atHome(await snap()));
+  check('⑱ 点左上角品牌图标 → 回发现主页', atHome(await snap()));
 
+  // ---------- H. 面包屑分层：发现页可点（幂等），分类页只做位置文本 ----------
   await page.locator('.cat-item', { hasText: CAT_B }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
+  const catCrumb = await page.locator('.home-chip').evaluate((e) => ({
+    tag: e.tagName.toLowerCase(),
+    cursor: getComputedStyle(e).cursor,
+    label: e.querySelector('.chip-cur')?.textContent.trim(),
+  }));
+  check('⑲ 分类页面包屑是纯文本（非按钮、无可点暗示）',
+    catCrumb.tag !== 'button' && catCrumb.cursor === 'default', JSON.stringify(catCrumb));
+  check('⑳ 分类页面包屑标注当前分类', catCrumb.label === CAT_B, catCrumb.label);
   await page.locator('.home-chip').click();
-  await page.waitForSelector('.shelf-book', { timeout: 8000 });
-  check('⑰ 点面包屑 → 回发现主页', atHome(await snap()));
+  await page.waitForTimeout(350);
+  check('㉑ 分类页点面包屑不跳回主页，仍留在分类乙', atCat(await snap(), CAT_B));
 
-  // ---------- H. 主页内切形态后，显式回主页入口依旧可用且不被形态污染 ----------
-  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.locator('.discover-item').click();
+  await page.waitForSelector('.shelf-book', { timeout: 8000 });
+  const homeCrumb = await page.locator('.home-chip').evaluate((e) => ({
+    tag: e.tagName.toLowerCase(), cursor: getComputedStyle(e).cursor,
+  }));
+  check('㉒ 发现页面包屑仍是可点按钮',
+    homeCrumb.tag === 'button' && homeCrumb.cursor === 'pointer', JSON.stringify(homeCrumb));
+  await page.locator('.home-chip').click();
+  await page.waitForTimeout(300);
+  check('㉓ 发现页点面包屑仍在发现主页（幂等）', atHome(await snap()));
+
+  // ---------- I. 主页内切形态后，显式回主页入口依旧可用且不被形态污染 ----------
+  await page.locator('.dock button', { hasText: '宫格' }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
-  check('⑱ 主页切宫格后仍判定为发现主页', atHome(await snap()));
+  check('㉔ 主页切宫格后仍判定为发现主页', atHome(await snap()));
 
   check('无控制台错误', errors.length === 0, errors.slice(0, 3).join(' | '));
 
