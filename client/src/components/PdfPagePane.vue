@@ -138,11 +138,11 @@ onBeforeUnmount(() => {
 .pdf-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .pdf-tools {
   flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
-  flex-wrap: wrap; gap: 8px; padding: 8px 14px; font-size: 11px; color: var(--text-muted);
+  flex-wrap: wrap; gap: 8px; padding: 8px 14px; font-size: var(--reader-ui-fs, 13px); color: var(--text-muted);
 }
 .tb {
   border: 1px solid var(--border); background: transparent; color: var(--text-muted);
-  border-radius: 6px; padding: 4px 10px; font-size: 11px; cursor: pointer;
+  border-radius: 6px; padding: 4px 10px; font-size: var(--reader-ui-fs, 13px); cursor: pointer;
 }
 .tb:hover { border-color: var(--accent); color: var(--accent); }
 .tb.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }

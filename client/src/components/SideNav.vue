@@ -1,6 +1,10 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
 
+// 版本号与阶段由 vite.config.js 从根 package.json 注入，避免多处硬编码
+const APP_VERSION = __APP_VERSION__;
+const APP_STAGE = __APP_STAGE__;
+
 const props = defineProps({
   categories: { type: Array, required: true },
   activeId: { type: [Number, String], default: 1 },
@@ -106,11 +110,19 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
 <template>
   <aside class="side" :class="{ collapsed }">
     <div class="side-head">
-      <span class="brand-mark" aria-hidden="true">阅<i></i></span>
-      <span v-if="!collapsed" class="brand-text">
-        <strong>书斋</strong>
-        <small>READING / ARCHIVE</small>
-      </span>
+      <button
+        class="brand-home"
+        type="button"
+        title="回到发现主页"
+        aria-label="回到发现主页"
+        @click="emit('home')"
+      >
+        <span class="brand-mark" aria-hidden="true">阅<i></i></span>
+        <span v-if="!collapsed" class="brand-text">
+          <strong>书斋</strong>
+          <small>READING / ARCHIVE</small>
+        </span>
+      </button>
       <button
         class="collapse-btn"
         :title="collapsed ? '展开导航' : '收缩导航'"
@@ -230,6 +242,11 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
         <span aria-hidden="true">＋</span> 新建分类
       </button>
     </div>
+
+    <div v-if="!collapsed" class="side-version" :title="'书斋 ' + APP_VERSION">
+      <span class="ver-stage">{{ APP_STAGE }}</span>
+      <span class="ver-num">v{{ APP_VERSION }}</span>
+    </div>
   </aside>
 
   <!-- 折叠态提示：teleport 到 body，z-index 独立，不被侧栏裁剪 -->
@@ -270,6 +287,23 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
   gap: 9px;
   padding: 14px 8px 10px;
 }
+/* 左上角品牌：点击回到发现主页 */
+.brand-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.side.collapsed .brand-home { gap: 0; }
+.brand-home:hover .brand-mark { box-shadow: inset 0 0 0 2px var(--app-accent); }
+.brand-home:focus-visible { outline: 2px solid var(--app-accent-strong); outline-offset: 3px; }
 .brand-mark {
   position: relative;
   width: 30px;
@@ -304,8 +338,8 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
 }
 .brand-text small {
   font-family: var(--app-mono);
-  font-size: 7.5px;
-  letter-spacing: 0.16em;
+  font-size: var(--app-fs-micro);
+  letter-spacing: 0.02em;
   color: var(--app-dim);
   white-space: nowrap;
 }
@@ -321,7 +355,7 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
   border-radius: 2px;
   background: transparent;
   color: var(--app-dim);
-  font-size: 11px;
+  font-size: var(--app-fs-note);
   cursor: pointer;
   transition: color 0.18s, border-color 0.18s;
 }
@@ -334,10 +368,10 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
   gap: 8px;
   padding: 12px 16px 8px;
 }
-.side-meta .app-label { font-size: 8.5px; }
+.side-meta .app-label { font-size: var(--app-fs-micro); }
 .meta-num {
   font-family: var(--app-mono);
-  font-size: 8.5px;
+  font-size: var(--app-fs-micro);
   color: var(--app-dim);
   letter-spacing: 0.08em;
 }
@@ -384,10 +418,10 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
 .cat-item.ops-open { background: var(--app-panel); border-color: var(--app-line-strong); color: var(--app-ink); }
 .cat-no {
   font-family: var(--app-mono);
-  font-size: 9px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.06em;
   color: var(--app-dim);
-  flex: 0 0 16px;
+  flex: 0 0 20px;
 }
 .cat-item.active .cat-no { color: var(--app-accent-strong); }
 .cat-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -447,14 +481,14 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
   background: transparent;
   color: var(--app-muted);
   font-family: var(--app-mono);
-  font-size: 9px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.04em;
   white-space: nowrap;
   cursor: pointer;
   transition: color 0.16s, border-color 0.16s, background 0.16s;
 }
 .cat-ops button.wide { flex: 1 1 auto; }
-.cat-ops button.sq { flex: 0 0 22px; padding: 5px 0; font-size: 10px; }
+.cat-ops button.sq { flex: 0 0 22px; padding: 5px 0; font-size: var(--app-fs-micro); }
 .cat-ops button:hover:not(:disabled) {
   color: var(--app-ink);
   border-color: var(--app-line-strong);
@@ -494,7 +528,7 @@ html[data-ui="dark"] .cat-ops button.danger:hover:not(:disabled) { color: #ff7a6
   background: transparent;
   color: var(--app-muted);
   font-family: var(--app-mono);
-  font-size: 9px;
+  font-size: var(--app-fs-micro);
   cursor: pointer;
 }
 .cat-edit-save:hover { color: var(--app-ink); border-color: var(--app-line-strong); }
@@ -514,7 +548,7 @@ html[data-ui="dark"] .cat-ops button.danger:hover:not(:disabled) { color: #ff7a6
   border-radius: 2px;
   padding: 6px 8px;
   color: var(--app-ink);
-  font-size: 12px;
+  font-size: var(--app-fs-note);
   outline: none;
 }
 .side-add input:focus { border-color: var(--app-accent-strong); }
@@ -524,7 +558,7 @@ html[data-ui="dark"] .cat-ops button.danger:hover:not(:disabled) { color: #ff7a6
   color: var(--app-muted);
   border-radius: 2px;
   padding: 5px 8px;
-  font-size: 11px;
+  font-size: var(--app-fs-note);
   cursor: pointer;
 }
 .side-add button:hover { color: var(--app-ink); border-color: var(--app-line-strong); }
@@ -536,10 +570,31 @@ html[data-ui="dark"] .cat-ops button.danger:hover:not(:disabled) { color: #ff7a6
   gap: 6px;
   padding: 8px !important;
   font-family: var(--app-mono);
-  font-size: 9.5px !important;
+  font-size: var(--app-fs-micro) !important;
   letter-spacing: 0.1em;
   border-style: dashed !important;
 }
+
+/* 版本徽标：阶段 + 语义化版本号，折叠态隐藏 */
+.side-version {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px 12px;
+  font-family: var(--app-mono);
+  font-size: var(--app-fs-micro);
+  letter-spacing: 0.04em;
+  color: var(--app-dim);
+  white-space: nowrap;
+}
+.ver-stage {
+  padding: 2px 5px;
+  background: var(--app-accent-soft);
+  color: var(--app-accent-strong);
+  font-size: var(--app-fs-micro);
+  letter-spacing: 0.1em;
+}
+.ver-num { overflow: hidden; text-overflow: ellipsis; }
 
 /* 折叠态：纯图标，无分隔线 */
 .cat-item.icon-mode { justify-content: center; padding: 10px 0; gap: 0; }
@@ -571,7 +626,7 @@ html[data-ui="dark"] .cat-ops button.danger:hover:not(:disabled) { color: #ff7a6
   color: var(--app-ink);
   box-shadow: var(--app-shadow);
   font-family: var(--app-mono);
-  font-size: 11px;
+  font-size: var(--app-fs-note);
   letter-spacing: 0.04em;
   white-space: nowrap;
   pointer-events: none;

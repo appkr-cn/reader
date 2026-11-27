@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
 }
 .toc-head {
   flex: 0 0 46px; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 14px; font-size: 11.5px; letter-spacing: 0.6px; color: var(--text-muted);
+  padding: 0 14px; font-size: var(--reader-ui-fs, 13px); letter-spacing: 0.6px; color: var(--text-muted);
   border-bottom: 1px solid var(--border);
 }
 .toc-close {
@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
 }
 .toc-tabs button {
   flex: 1; border: 0; border-bottom: 1px solid transparent; background: transparent;
-  padding: 5px 6px; color: var(--text-muted); font-size: 11px; letter-spacing: 0.08em;
+  padding: 5px 6px; color: var(--text-muted); font-size: var(--reader-ui-fs, 13px); letter-spacing: 0.08em;
   cursor: pointer;
 }
 .toc-tabs button:hover { color: var(--text-main); }
@@ -230,16 +230,16 @@ onBeforeUnmount(() => {
 .toc-item:hover { background: var(--bg-paper-edge); color: var(--text-main); }
 .toc-item.active { background: var(--accent-soft); color: var(--accent); border-left-color: var(--accent); font-weight: 500; }
 .toc-item.sub { padding-left: 24px; font-size: 12.5px; }
-.toc-num { flex: 0 0 19px; font-size: 10.5px; opacity: 0.65; font-variant-numeric: tabular-nums; }
+.toc-num { flex: 0 0 19px; font-size: var(--reader-ui-fs, 13px); opacity: 0.65; font-variant-numeric: tabular-nums; }
 .toc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toc-page {
-  flex: 0 0 auto; font-family: var(--app-mono); font-size: 9.5px;
+  flex: 0 0 auto; font-family: var(--app-mono); font-size: var(--reader-ui-fs, 13px);
   color: var(--text-muted); font-variant-numeric: tabular-nums; opacity: 0.8;
 }
 .toc-item.active .toc-page { color: var(--accent); }
-.toc-empty { padding: 18px 8px; font-size: 12px; color: var(--text-muted); text-align: center; }
+.toc-empty { padding: 18px 8px; font-size: var(--reader-ui-fs, 13px); color: var(--text-muted); text-align: center; }
 .toc-note {
-  flex: 0 0 auto; padding: 9px 12px; font-size: 10.5px; line-height: 1.6;
+  flex: 0 0 auto; padding: 9px 12px; font-size: var(--reader-ui-fs, 13px); line-height: 1.6;
   color: var(--text-muted); border-top: 1px solid var(--border); opacity: 0.85;
 }
 .thumb-grid {
@@ -257,6 +257,6 @@ onBeforeUnmount(() => {
 }
 .page-thumb:hover canvas { border-color: var(--accent); }
 .page-thumb.active canvas { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-.page-thumb .cap { font-size: 10px; color: var(--text-muted); }
+.page-thumb .cap { font-size: var(--reader-ui-fs, 13px); color: var(--text-muted); }
 .page-thumb.active .cap { color: var(--accent); }
 </style>

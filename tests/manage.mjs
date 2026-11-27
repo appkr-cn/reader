@@ -44,10 +44,14 @@ async function main() {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
   await page.goto(BASE, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.shelf-book', { timeout: 8000 });
+  check('主页默认落在发现版面', await page.locator('.shelf-book').count() >= 1);
+  // 管理态只在书架宫格生效，先切过去
+  await page.locator('.dock button', { hasText: '书架' }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
 
-  // 1) 默认非管理态
-  check('书架默认展示管理入口', await page.locator('.manage-toggle').count() === 1);
+  // 1) 默认非管理态（宫格）
+  check('宫格展示管理入口', await page.locator('.manage-toggle').count() === 1);
   check('默认无管理操作条', await page.locator('.manage-bar').count() === 0);
   check('默认无勾选徽标', await page.locator('.cover-card .pick').count() === 0);
 

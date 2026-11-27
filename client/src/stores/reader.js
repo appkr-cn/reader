@@ -26,7 +26,7 @@ export const useReaderStore = defineStore('reader', {
     // 页面：library（书架宫格 / 发现） | reader（阅读）
     pane: 'library',
     // 书架页的两个形态：书架宫格 / 发现（3D 书架）
-    libraryView: 'grid',
+    libraryView: 'discover',
     _activeCategory: 1,
     currentBook: null,
     currentChapter: 0,
@@ -105,13 +105,13 @@ export const useReaderStore = defineStore('reader', {
         this.books = books;
         this.settings = { ...DEFAULT_SETTINGS, ...settings };
         this.applySettings();
-        // 默认落在书架宫格：不再自动打开第一本书
+        // 主页固定落在「发现」版面：不再自动打开第一本书
         if (!books.length) {
           this.pane = 'library';
           this.currentBook = null;
         } else if (!this.currentBook) {
           this.pane = 'library';
-          this.libraryView = 'grid';
+          this.libraryView = 'discover';
         }
       } finally {
         this.loading = false;
@@ -126,7 +126,7 @@ export const useReaderStore = defineStore('reader', {
     },
 
     // 进入书架页：'grid' 书架宫格 / 'discover' 3D 发现
-    goLibrary(view = 'grid') {
+    goLibrary(view = 'discover') {
       this.pane = 'library';
       this.libraryView = view === 'discover' ? 'discover' : 'grid';
     },
@@ -238,8 +238,8 @@ export const useReaderStore = defineStore('reader', {
         this.currentChapter = 0;
       }
       await this.init();
-      // 删除后回到书架宫格，避免停在空阅读页
-      this.goLibrary('grid');
+      // 删除后回到发现主页，避免停在空阅读页
+      this.goLibrary('discover');
     },
 
     async renameBook(id, title) {

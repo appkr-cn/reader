@@ -60,6 +60,13 @@ html[data-ui="light"] {
   --app-radius: 3px;
   --app-cut: 10px;
 
+  /* 小号文字可读性阶梯：原先 6.5–11px 的标签 / 说明普遍过小，统一抬到 12px 以上。
+     封面 / 书脊装饰字受版面宽度约束，单独用 decor 档。 */
+  --app-fs-micro: 12px;   /* 编号 / 标签 / 页脚注（等宽） */
+  --app-fs-note: 13px;    /* 提示 / 说明 / 小按钮 */
+  --app-fs-desc: 14px;    /* 段落描述 */
+  --app-fs-decor: 10px;    /* 封面 / 书脊装饰小字 */
+
   /* 动效 */
   --app-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --app-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -105,7 +112,7 @@ html[data-ui="dark"] {
 /* --------------------------------------------------------------- 通用元件 */
 .app-label {
   font-family: var(--app-mono);
-  font-size: 10px;
+  font-size: var(--app-fs-micro);
   font-weight: 500;
   line-height: 1.4;
   letter-spacing: 0.18em;
@@ -115,7 +122,7 @@ html[data-ui="dark"] {
 
 .app-num {
   font-family: var(--app-mono);
-  font-size: 10px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.12em;
   color: var(--app-dim);
   font-variant-numeric: tabular-nums;

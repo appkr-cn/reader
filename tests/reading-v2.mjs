@@ -55,7 +55,13 @@ async function main() {
   });
 
   await page.goto(BASE, { waitUntil: 'networkidle' });
-  await page.waitForSelector('.cover-card', { timeout: 8000 });
+  await page.waitForSelector('.shelf-book', { timeout: 8000 });
+  check('主页默认落在发现版面', await page.locator('.shelf-book').count() >= 1);
+  const toShelf = async () => {
+    await page.locator('.dock button', { hasText: '书架' }).click();
+    await page.waitForSelector('.cover-card', { timeout: 8000 });
+  };
+  await toShelf();
 
   // ---------- 文字搭配 ----------
   await page.locator('.cover-card', { hasText: '文字搭配测试' }).first().click();
@@ -85,7 +91,8 @@ async function main() {
 
   // ---------- PDF 固定版式 ----------
   await page.locator('.topbar .tb.back').click();
-  await page.waitForSelector('.cover-card', { timeout: 8000 });
+  await page.waitForSelector('.shelf-book', { timeout: 8000 });
+  await toShelf();
   await page.locator('.cover-card', { hasText: '围炉夜话' }).first().click();
   await page.waitForSelector('.pdf-content', { timeout: 8000 });
   check('PDF 走固定页渲染而非重排正文', await page.locator('.surface-scroll').count() === 0);
@@ -115,7 +122,8 @@ async function main() {
   assetReqs.length = 0;
   await page.locator('.layout-pop .pop-head button').click();
   await page.locator('.topbar .tb.back').click();
-  await page.waitForSelector('.cover-card', { timeout: 8000 });
+  await page.waitForSelector('.shelf-book', { timeout: 8000 });
+  await toShelf();
   await page.locator('.cover-card', { hasText: '中国历代诗词' }).first().click();
   await page.waitForSelector('canvas.pdf-canvas', { timeout: 8000 });
   await page.waitForTimeout(1800);

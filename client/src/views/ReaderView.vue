@@ -149,7 +149,7 @@ onMounted(async () => {
   window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
   document.addEventListener('pointerleave', onWindowPointerLeave);
   await store.init();
-  // 便于直接分享发现页：/?view=home；默认进入书架宫格
+  // 便于直接分享发现页：/?view=home；主页默认就是发现版面
   if (new URLSearchParams(window.location.search).get('view') === 'home') store.goLibrary('discover');
 });
 
@@ -187,7 +187,7 @@ async function onImport(file) {
     />
 
     <main class="main">
-      <HomePane v-if="store.libraryActive" @import="onImport" @home="store.goLibrary('grid')" />
+      <HomePane v-if="store.libraryActive" @import="onImport" @home="store.goLibrary('discover')" />
 
       <section v-else class="reader" :class="{ 'chrome-hidden': chromeDim }">
         <TocSidebar
@@ -203,7 +203,7 @@ async function onImport(file) {
 
         <div class="reader-main">
           <header class="topbar">
-            <button class="tb icon back" title="返回书架" aria-label="返回书架" @click="store.goLibrary('grid')">
+            <button class="tb icon back" title="返回发现主页" aria-label="返回发现主页" @click="store.goLibrary('discover')">
               <svg class="iso" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M19 12H6M12 6l-6 6 6 6" />
               </svg>
@@ -403,7 +403,7 @@ async function onImport(file) {
 .sep { flex: 0 0 auto; width: 1px; height: 16px; background: var(--border); }
 .tb {
   border: 1px solid var(--border); background: transparent; color: var(--text-muted);
-  border-radius: 6px; padding: 4px 9px; font-size: 12px; cursor: pointer;
+  border-radius: 6px; padding: 4px 9px; font-size: var(--reader-ui-fs, 13px); cursor: pointer;
 }
 .tb:hover { border-color: var(--accent); color: var(--accent); }
 .tb.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
@@ -420,11 +420,11 @@ async function onImport(file) {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   width: auto; padding: 4px 9px;
 }
-.toc-txt { font-size: 12px; line-height: 1; }
+.toc-txt { font-size: var(--reader-ui-fs, 13px); line-height: 1; }
 .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .seg button {
   border: 0; background: transparent; color: var(--text-muted);
-  padding: 4px 10px; font-size: 12px; cursor: pointer;
+  padding: 4px 10px; font-size: var(--reader-ui-fs, 13px); cursor: pointer;
 }
 .seg button:hover:not(:disabled) { color: var(--accent); }
 .seg button.on { background: var(--accent-soft); color: var(--accent); }
@@ -448,7 +448,7 @@ async function onImport(file) {
 .page-head, .page-foot {
   flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
   padding: 0 var(--pad-x, 46px);
-  font-size: 10.5px; color: var(--text-muted); letter-spacing: 0.4px;
+  font-size: var(--reader-ui-fs, 13px); color: var(--text-muted); letter-spacing: 0.4px;
   transition: opacity 0.18s ease;
 }
 .page-head { height: 40px; padding-top: 8px; }
@@ -464,7 +464,7 @@ async function onImport(file) {
   border-top: 1px solid var(--border); display: flex; flex-direction: column; justify-content: center; gap: 5px;
   transition: opacity 0.18s ease, background-color 0.18s ease, border-top-color 0.18s ease;
 }
-.progress-row { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text-muted); }
+.progress-row { display: flex; align-items: center; gap: 10px; font-size: var(--reader-ui-fs, 13px); color: var(--text-muted); }
 .progress-row .value { color: var(--text-main); font-variant-numeric: tabular-nums; }
 .progress-track { flex: 1; height: 5px; border-radius: 3px; background: var(--bg-paper-edge); position: relative; }
 .progress-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.2s; }
@@ -472,12 +472,12 @@ async function onImport(file) {
 .nav-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .nav-btn {
   border: 1px solid var(--border); background: transparent; color: var(--text-muted);
-  border-radius: 6px; padding: 5px 12px; font-size: 12px; cursor: pointer; white-space: nowrap;
+  border-radius: 6px; padding: 5px 12px; font-size: var(--reader-ui-fs, 13px); cursor: pointer; white-space: nowrap;
 }
 .nav-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .nav-btn:disabled { opacity: 0.3; cursor: default; }
 .nav-btn.ghost { border-color: transparent; }
-.page-indicator { font-size: 12px; color: var(--text-muted); min-width: 126px; text-align: center; }
+.page-indicator { font-size: var(--reader-ui-fs, 13px); color: var(--text-muted); min-width: 126px; text-align: center; }
 
 /* 沉浸：工具条只淡出，占位与边框宽度全部保留 —— 正文尺寸恒定，不触发重新分页。
    注意别用 margin / v-if / display:none 收起，那会让 stage 高度变化、正文重排跳页。 */
@@ -506,12 +506,12 @@ async function onImport(file) {
 .pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .pop-head strong { font-size: 13px; }
 .pop-head button { border: 0; background: transparent; color: var(--text-muted); font-size: 17px; cursor: pointer; }
-.set-row { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; font-size: 12px; color: var(--text-muted); }
+.set-row { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; font-size: var(--reader-ui-fs, 13px); color: var(--text-muted); }
 .set-row > span:first-child { flex: 0 0 58px; }
 .set-row input[type="range"] { flex: 1; accent-color: var(--accent); }
 .set-row .val { flex: 0 0 48px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-main); }
 .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-.seg button { border: 0; background: transparent; color: var(--text-muted); padding: 4px 10px; font-size: 12px; cursor: pointer; }
+.seg button { border: 0; background: transparent; color: var(--text-muted); padding: 4px 10px; font-size: var(--reader-ui-fs, 13px); cursor: pointer; }
 .seg button.on { background: var(--accent-soft); color: var(--accent); }
 .font-seg { flex: 1; }
 .font-seg button { flex: 1; }
@@ -521,23 +521,23 @@ async function onImport(file) {
 .swatches { display: flex; gap: 8px; }
 .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
 .swatch.on { border-color: var(--accent); }
-.pop-note { margin: 10px 0 0; font-size: 11px; color: var(--text-muted); line-height: 1.6; }
+.pop-note { margin: 10px 0 0; font-size: var(--reader-ui-fs, 13px); color: var(--text-muted); line-height: 1.6; }
 .pop-sec { margin-bottom: 12px; }
-.pop-label { font-size: 11px; color: var(--text-muted); margin-bottom: 6px; letter-spacing: 0.5px; }
+.pop-label { font-size: var(--reader-ui-fs, 13px); color: var(--text-muted); margin-bottom: 6px; letter-spacing: 0.5px; }
 .pop-row { display: flex; gap: 6px; }
 .pop-row input {
   min-width: 0; flex: 1; background: var(--bg-panel); border: 1px solid var(--border);
-  border-radius: 5px; padding: 5px 8px; color: var(--text-main); font-size: 12px;
+  border-radius: 5px; padding: 5px 8px; color: var(--text-main); font-size: var(--reader-ui-fs, 13px);
 }
 .pop-row input:disabled { opacity: 0.5; }
 .pop button:not(.pop-head button) {
   border: 1px solid var(--border); background: transparent; color: var(--text-muted);
-  border-radius: 6px; padding: 5px 9px; cursor: pointer; font-size: 12px; white-space: nowrap;
+  border-radius: 6px; padding: 5px 9px; cursor: pointer; font-size: var(--reader-ui-fs, 13px); white-space: nowrap;
 }
 .pop button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .pop button.danger:hover:not(:disabled) { border-color: #c0392b; color: #c0392b; }
 .pop button:disabled { opacity: 0.4; cursor: default; }
-.loading { position: absolute; top: 56px; right: 16px; font-size: 12px; color: var(--text-muted); }
+.loading { position: absolute; top: 56px; right: 16px; font-size: var(--reader-ui-fs, 13px); color: var(--text-muted); }
 .import-overlay {
   position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--bg-paper) 78%, transparent);
@@ -554,7 +554,7 @@ async function onImport(file) {
 }
 @keyframes import-spin { to { transform: rotate(360deg); } }
 .import-hint { font-size: 14px; color: var(--text-main); }
-.import-sub { margin-top: 8px; font-size: 12px; color: var(--text-muted); }
+.import-sub { margin-top: 8px; font-size: var(--reader-ui-fs, 13px); color: var(--text-muted); }
 
 /* 窄屏顶栏挤：目录只留图标，给书名让出宽度 */
 @media (max-width: 1024px) {

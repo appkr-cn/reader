@@ -1,4 +1,4 @@
-// 书架流程回归：默认宫格 / 点封面阅读 / 返回书架 / 3D 交互 / 搜索 / 概览
+// 书架流程回归：默认发现版面 / 图标跳转 / 点封面阅读 / 返回主页 / 3D 交互 / 搜索 / 概览
 import { chromium } from 'playwright-core';
 
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
@@ -37,10 +37,29 @@ async function main() {
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
-  // 1) 默认落在书架宫格
+  // 1) 主页默认落在「发现」版面（3D 书架）
   await page.goto(BASE, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.shelf-book', { timeout: 8000 });
+  check('打开即发现版面', await page.locator('.shelf-book').count() >= 3 && await page.locator('.reader').count() === 0);
+  check('面包屑标注发现', (await page.locator('.home-chip .chip-cur').textContent()).trim() === '发现');
+  check('发现版面不渲染封面宫格', await page.locator('.cover-card').count() === 0);
+
+  // 1b) 左上角品牌图标：从宫格跳回发现主页
+  await page.locator('.dock button', { hasText: '书架' }).click();
   await page.waitForSelector('.cover-card', { timeout: 8000 });
-  check('打开即书架宫格', await page.locator('.cover-card').count() >= 3 && await page.locator('.reader').count() === 0);
+  check('底部书架入口可达宫格', await page.locator('.cover-card').count() >= 3);
+  await page.locator('.brand-home').click();
+  await page.waitForSelector('.shelf-book', { timeout: 8000 });
+  check('点左上角图标跳回发现主页', await page.locator('.shelf-book').count() >= 3 && await page.locator('.cover-card').count() === 0);
+
+  // 切回宫格，继续验证宫格流程
+  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.waitForSelector('.cover-card', { timeout: 8000 });
+  const tinyFonts = await page.evaluate(() => {
+    const sels = ['.app-label', '.sec-count', '.dock button', '.stat .app-label', '.brand-text small', '.cat-no'];
+    return sels.map(s => { const e = document.querySelector(s); return e ? parseFloat(getComputedStyle(e).fontSize) : 0; });
+  });
+  check('描述性小号文字不小于 12px', tinyFonts.every(v => v >= 12), tinyFonts.join(','));
   check('顶部无横向书单', await page.locator('.book-chip').count() === 0);
   check('书架面包屑存在', await page.locator('.home-top .home-chip').count() === 1);
   check('书架页导入入口存在', await page.locator('.home-import').count() === 1);
@@ -57,10 +76,10 @@ async function main() {
     `${gridTitle} / ${await page.locator('.book-name').textContent()}`);
   check('阅读页无书单条', await page.locator('.book-chip').count() === 0);
   await page.locator('.topbar .tb.back').click();
-  await page.waitForSelector('.cover-card', { timeout: 8000 });
-  check('返回书架宫格', await page.locator('.cover-card').count() >= 3 && await page.locator('.reader').count() === 0);
+  await page.waitForSelector('.shelf-book', { timeout: 8000 });
+  check('返回落到发现主页', await page.locator('.shelf-book').count() >= 3 && await page.locator('.reader').count() === 0);
 
-  // 3) 发现页：手风琴书架
+  // 3) 发现页：手风琴书架（已在发现版面，点击仍幂等）
   await page.locator('.dock button', { hasText: '发现' }).click();
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
   check('书架渲染', await page.locator('.shelf-book').count() >= 3);
@@ -196,7 +215,7 @@ async function main() {
 
   // 6) 概览与主题
   await page.locator('.topbar .tb.back').click();
-  await page.waitForSelector('.cover-card');
+  await page.waitForSelector('.shelf-book');
   await page.locator('.dock button', { hasText: '我的' }).click();
   await page.waitForSelector('.me-panel');
   check('概览面板统计', await page.locator('.me-stats div').count() === 4);

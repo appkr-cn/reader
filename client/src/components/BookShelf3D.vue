@@ -297,7 +297,7 @@ function onPointerCancel() {
 .spine-no {
   flex: 0 0 auto;
   font-family: var(--app-mono);
-  font-size: 7.5px;
+  font-size: var(--app-fs-decor);
   letter-spacing: 0.02em;
   opacity: 0.6;
   white-space: nowrap;
@@ -319,7 +319,7 @@ function onPointerCancel() {
 .spine-foot {
   flex: 0 0 auto;
   font-family: var(--app-mono);
-  font-size: 6.5px;
+  font-size: var(--app-fs-decor);
   letter-spacing: 0.04em;
   opacity: 0.45;
   white-space: nowrap;
@@ -406,7 +406,7 @@ function onPointerCancel() {
 .cover-no {
   flex: 0 0 auto;
   font-family: var(--app-mono);
-  font-size: 8.5px;
+  font-size: var(--app-fs-decor);
   letter-spacing: 0.14em;
   opacity: 0.55;
 }
@@ -445,7 +445,7 @@ function onPointerCancel() {
 }
 .cover-sub {
   font-family: var(--app-mono);
-  font-size: 6.5px;
+  font-size: var(--app-fs-decor);
   line-height: 1.6;
   letter-spacing: 0.12em;
   opacity: 0.45;

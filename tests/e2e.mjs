@@ -35,12 +35,13 @@ async function main() {
   check('页面加载无运行时错误', errors.length === 0, errors.join(' | '));
   check('侧栏分类渲染', await page.locator('.cat-item').count() >= 5);
   check('侧栏含发现入口', await page.locator('.discover-item').count() === 1);
-  check('默认落在书架宫格', (await page.locator('.empty-title').textContent()) === '书架还是空的');
+  check('默认落在发现主页（空库空态）', (await page.locator('.empty-title').textContent()) === '书架还是空的');
+  check('面包屑标注发现', (await page.locator('.home-chip .chip-cur').textContent()).trim() === '发现');
   check('顶部导航含书架面包屑', await page.locator('.home-chip').count() === 1);
   check('空书库展示居中导入', await page.locator('.home-import').count() === 1);
   check('顶部横向书单已移除', await page.locator('.book-chip').count() === 0);
 
-  // 从书架宫格导入 TXT：先给出解析提示，随后自动刷新页面
+  // 从发现主页导入 TXT：先给出解析提示，随后自动刷新页面
   const hintPromise = page.waitForSelector('.import-hint', { timeout: 10000 })
     .then(() => page.locator('.import-hint').textContent());
   const navPromise = page.waitForNavigation({ waitUntil: 'networkidle', timeout: 20000 });
@@ -48,12 +49,14 @@ async function main() {
   const hintText = await hintPromise;
   check('导入显示解析提示', /解析|骨架|缓存/.test(hintText), hintText);
   await navPromise;
-  await page.waitForFunction(() => document.querySelectorAll('.cover-card').length >= 1, null, { timeout: 10000 });
-  check('导入后书籍出现在书架宫格', await page.locator('.cover-card').count() >= 1);
+  await page.waitForFunction(() => document.querySelectorAll('.shelf-book').length >= 1, null, { timeout: 10000 });
+  check('导入后书籍出现在发现版面', await page.locator('.shelf-book').count() >= 1);
   check('刷新后解析提示消失', await page.locator('.import-hint').count() === 0);
   check('刷新后仍无横向书单', await page.locator('.book-chip').count() === 0);
 
-  // 点封面进入阅读流程
+  // 切到书架宫格，点封面进入阅读流程
+  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.waitForSelector('.cover-card', { timeout: 8000 });
   await page.locator('.cover-card').first().click();
   await page.waitForSelector('.reader', { timeout: 8000 });
   check('阅读页无横向书单', await page.locator('.book-chip').count() === 0);
@@ -321,10 +324,12 @@ async function main() {
   await page.waitForTimeout(600);
   check('进度写入后端', (await (await fetch(`${API}/books/${bookId}`)).json()).progressChapter === 1);
 
-  // 重新加载后回到宫格，再开书恢复进度
+  // 重新加载后默认回到发现主页，再切宫格开书恢复进度
   await page.reload({ waitUntil: 'networkidle' });
-  await page.waitForFunction(() => document.querySelectorAll('.cover-card').length >= 1, null, { timeout: 8000 });
-  check('刷新后默认仍是书架宫格', await page.locator('.cover-card').count() >= 1 && await page.locator('.reader').count() === 0);
+  await page.waitForFunction(() => document.querySelectorAll('.shelf-book').length >= 1, null, { timeout: 8000 });
+  check('刷新后默认回到发现主页', await page.locator('.shelf-book').count() >= 1 && await page.locator('.reader').count() === 0);
+  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.waitForSelector('.cover-card', { timeout: 8000 });
   await page.locator('.cover-card').first().click();
   await page.waitForFunction(() => document.querySelector('.chapter-title')?.textContent.includes('第二章'), null, { timeout: 8000 });
   check('刷新后进度恢复', (await page.locator('.chapter-title').textContent()).includes('第二章'));
@@ -350,7 +355,7 @@ async function main() {
   page.once('dialog', d => d.accept());
   await page.locator('.manage-pop .pop-row').first().getByRole('button', { name: '删除' }).click();
   await page.waitForFunction(() => !!document.querySelector('.empty-title'), null, { timeout: 5000 });
-  check('删除后回到书架空态', await page.locator('.cover-card').count() === 0 && await page.locator('.empty-title').count() === 1);
+  check('删除后回到发现主页空态', await page.locator('.cover-card').count() === 0 && await page.locator('.empty-title').count() === 1);
   check('删除同步后端', (await (await fetch(`${API}/books`)).json()).length === 0);
 
   check('全程无控制台错误', errors.length === 0, errors.join(' | '));

@@ -48,6 +48,10 @@
   --reader-code-size: 0.84em;
   --reader-note-size: 0.86em;
   --reader-caption-size: 0.78em;
+
+  /* 阅读器 UI 辅助文字（进度 / 提示 / 弹层）可读性下限。
+     阅读器是受保护区，不套用 --app-* 视觉令牌，字号独立在此声明。 */
+  --reader-ui-fs: 13px;
 }
 
 html[data-font="sans"] { --reader-font-family: var(--font-sans); }

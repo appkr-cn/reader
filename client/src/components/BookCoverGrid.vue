@@ -123,7 +123,7 @@ function progressOf(book) {
 }
 .face-no {
   font-family: var(--app-mono);
-  font-size: 8px;
+  font-size: var(--app-fs-decor);
   letter-spacing: 0.14em;
   opacity: 0.6;
 }
@@ -143,7 +143,7 @@ function progressOf(book) {
 }
 .face-foot {
   font-family: var(--app-mono);
-  font-size: 6.5px;
+  font-size: var(--app-fs-decor);
   letter-spacing: 0.14em;
   opacity: 0.45;
   margin-top: 8px;
@@ -243,7 +243,7 @@ function progressOf(book) {
   display: block;
   margin-top: 4px;
   font-family: var(--app-mono);
-  font-size: 9.5px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.06em;
   color: var(--app-muted);
   white-space: nowrap;
@@ -255,7 +255,7 @@ function progressOf(book) {
   padding: 48px 0;
   text-align: center;
   font-family: var(--app-mono);
-  font-size: 11px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.12em;
   color: var(--app-dim);
 }

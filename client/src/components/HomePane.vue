@@ -611,7 +611,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   border-radius: 2px;
   background: var(--app-panel);
   color: var(--app-ink);
-  font-size: 12px;
+  font-size: var(--app-fs-note);
   cursor: pointer;
   transition: border-color 0.2s var(--app-ease);
 }
@@ -658,7 +658,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   color: var(--app-ink);
   box-shadow: var(--app-shadow);
   font-family: var(--app-mono);
-  font-size: 10px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.04em;
   white-space: nowrap;
   animation: meta-in 0.2s var(--app-ease);
@@ -677,7 +677,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   border: 1px solid var(--app-ink);
   background: var(--app-ink);
   color: var(--app-panel);
-  font-size: 12px;
+  font-size: var(--app-fs-note);
   font-weight: 500;
   letter-spacing: 0.04em;
   cursor: pointer;
@@ -715,18 +715,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   background: var(--app-accent);
   color: var(--app-accent-ink);
   font-family: var(--app-mono);
-  font-size: 10px;
+  font-size: var(--app-fs-micro);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
-.sec-head .app-label { color: var(--app-muted); font-size: 9.5px; }
+.sec-head .app-label { color: var(--app-muted); font-size: var(--app-fs-micro); }
 .view-switch { display: flex; gap: 2px; }
 .view-switch button {
   border: 0;
   background: transparent;
   padding: 4px 8px;
   font-family: var(--app-mono);
-  font-size: 9.5px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.1em;
   color: var(--app-dim);
   cursor: pointer;
@@ -750,14 +750,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 }
 .sec-count {
   font-family: var(--app-mono);
-  font-size: 10px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.12em;
   color: var(--app-dim);
 }
 .sec-tip {
   margin-left: auto;
   font-family: var(--app-mono);
-  font-size: 9px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.1em;
   color: var(--app-dim);
 }
@@ -768,7 +768,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   background: transparent;
   color: var(--app-muted);
   font-family: var(--app-mono);
-  font-size: 9.5px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.12em;
   cursor: pointer;
   transition: color 0.18s, border-color 0.18s, background 0.18s;
@@ -807,7 +807,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   border: 1px solid var(--app-line);
   background: transparent;
   color: var(--app-muted);
-  font-size: 11px;
+  font-size: var(--app-fs-note);
   letter-spacing: 0.04em;
   cursor: pointer;
 }
@@ -827,7 +827,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .mb-check.on .mb-box { background: var(--app-accent); border-color: var(--app-accent); color: var(--app-accent-ink); }
 .mb-count {
   font-family: var(--app-mono);
-  font-size: 10px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.1em;
   color: var(--app-dim);
   font-variant-numeric: tabular-nums;
@@ -844,7 +844,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   background: var(--app-panel);
   color: var(--app-ink);
   font-family: var(--app-sans);
-  font-size: 11px;
+  font-size: var(--app-fs-note);
   cursor: pointer;
 }
 .mb-move select:disabled { color: var(--app-dim); cursor: not-allowed; }
@@ -853,7 +853,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   border: 1px solid var(--app-line-strong);
   background: transparent;
   color: var(--app-ink);
-  font-size: 11px;
+  font-size: var(--app-fs-note);
   letter-spacing: 0.06em;
   cursor: pointer;
   transition: opacity 0.18s, background 0.18s, border-color 0.18s, color 0.18s;
@@ -899,7 +899,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   border-bottom: 1px solid var(--app-line);
 }
 .confirm-title { margin: 18px 16px 8px; font-size: 18px; font-weight: 700; color: var(--app-ink); }
-.confirm-desc { margin: 0 16px 18px; font-size: 12px; line-height: 1.8; color: var(--app-muted); }
+.confirm-desc { margin: 0 16px 18px; font-size: var(--app-fs-desc); line-height: 1.8; color: var(--app-muted); }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 0 16px; }
 
 /* ------------------------------------------------------------- 书籍信息 */
@@ -944,7 +944,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   gap: 8px;
   margin: 8px 0 0;
   font-family: var(--app-mono);
-  font-size: 10px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.06em;
   color: var(--app-muted);
 }
@@ -968,7 +968,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   border: 1px solid var(--app-ink);
   background: var(--app-ink);
   color: var(--app-panel);
-  font-size: 12px;
+  font-size: var(--app-fs-note);
   letter-spacing: 0.06em;
   cursor: pointer;
   transition: opacity 0.18s;
@@ -1000,7 +1000,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .step-btn:hover { border-color: var(--app-line-strong); color: var(--app-ink); }
 .ctrl-count {
   font-family: var(--app-mono);
-  font-size: 10px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.16em;
   color: var(--app-dim);
   display: inline-flex;
@@ -1013,7 +1013,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   position: absolute;
   right: 0;
   font-family: var(--app-mono);
-  font-size: 8.5px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.08em;
   color: var(--app-dim);
 }
@@ -1034,7 +1034,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .end-mark span:last-child { background: linear-gradient(to left, transparent, var(--app-line-strong)); }
 .end-mark b {
   font-family: var(--app-mono);
-  font-size: 9.5px;
+  font-size: var(--app-fs-micro);
   font-weight: 500;
   letter-spacing: 0.18em;
   color: var(--app-dim);
@@ -1058,11 +1058,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   color: var(--app-ink);
   font-variant-numeric: tabular-nums;
 }
-.stat .app-label { font-size: 8.5px; letter-spacing: 0.14em; }
+.stat .app-label { font-size: var(--app-fs-micro); letter-spacing: 0.14em; }
 .stats-note {
   margin-left: auto;
   font-family: var(--app-mono);
-  font-size: 8.5px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.2em;
   color: var(--app-dim);
 }
@@ -1104,7 +1104,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 }
 .empty-desc {
   margin: 0 0 26px;
-  font-size: 13px;
+  font-size: var(--app-fs-desc);
   line-height: 1.9;
   color: var(--app-muted);
 }
@@ -1128,7 +1128,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   background: transparent;
   color: var(--app-muted);
   font-family: var(--app-mono);
-  font-size: 10px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.1em;
   padding: 2px 0;
   cursor: pointer;
@@ -1137,7 +1137,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .empty-note {
   margin: 18px 0 0;
   font-family: var(--app-mono);
-  font-size: 9px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.1em;
   color: var(--app-dim);
 }
@@ -1170,7 +1170,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   background: transparent;
   color: var(--app-dim);
   cursor: pointer;
-  font-size: 9.5px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.1em;
   position: relative;
   transition: color 0.18s, background 0.18s;
@@ -1231,7 +1231,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   background: transparent;
   color: var(--app-dim);
   font-family: var(--app-mono);
-  font-size: 9px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.12em;
   padding: 3px 7px;
   cursor: pointer;
@@ -1263,7 +1263,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .search-row input::placeholder { color: var(--app-dim); }
 .search-count {
   font-family: var(--app-mono);
-  font-size: 10px;
+  font-size: var(--app-fs-micro);
   color: var(--app-dim);
   letter-spacing: 0.1em;
 }
@@ -1288,7 +1288,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .result-row.on { background: var(--app-panel-soft); border-left-color: var(--app-accent); }
 .result-no {
   font-family: var(--app-mono);
-  font-size: 9px;
+  font-size: var(--app-fs-micro);
   color: var(--app-dim);
   letter-spacing: 0.1em;
   width: 22px;
@@ -1304,7 +1304,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 }
 .result-main small {
   font-family: var(--app-mono);
-  font-size: 9.5px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.04em;
   color: var(--app-muted);
 }
@@ -1315,7 +1315,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   padding: 34px 18px;
   text-align: center;
   font-family: var(--app-mono);
-  font-size: 10px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.12em;
   color: var(--app-dim);
 }
@@ -1325,7 +1325,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   padding: 10px 18px;
   border-top: 1px solid var(--app-line);
   font-family: var(--app-mono);
-  font-size: 8.5px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.12em;
   color: var(--app-dim);
 }
@@ -1369,7 +1369,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 }
 .me-stats span {
   font-family: var(--app-mono);
-  font-size: 8.5px;
+  font-size: var(--app-fs-micro);
   letter-spacing: 0.1em;
   color: var(--app-dim);
 }
@@ -1386,7 +1386,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   border: 1px solid var(--app-line);
   background: transparent;
   color: var(--app-muted);
-  font-size: 10px;
+  font-size: var(--app-fs-micro);
   cursor: pointer;
   letter-spacing: 0.06em;
 }
@@ -1395,7 +1395,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .theme-dot { width: 18px; height: 18px; border: 1px solid var(--app-line-strong); border-radius: 50%; }
 .me-note {
   margin: 9px 0 0;
-  font-size: 10px;
+  font-size: var(--app-fs-note);
   line-height: 1.6;
   color: var(--app-dim);
 }
@@ -1406,7 +1406,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   border: 1px solid var(--app-ink);
   background: var(--app-ink);
   color: var(--app-panel);
-  font-size: 11px;
+  font-size: var(--app-fs-note);
   letter-spacing: 0.06em;
   cursor: pointer;
 }

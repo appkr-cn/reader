@@ -30,14 +30,19 @@ async function main() {
   const browser = await chromium.launch({ executablePath: EDGE, headless: true });
   const page = await browser.newPage();
   await page.goto(BASE, { waitUntil: 'networkidle' });
+  // 每次导入都会 reload 回「发现」主页；需要宫格封面断言时先切过去
+  const toShelf = async () => {
+    await page.waitForFunction(() => document.querySelectorAll('.shelf-book').length >= 1, null, { timeout: 15000 });
+    await page.locator('.dock button', { hasText: '书架' }).click();
+    await page.waitForSelector('.cover-card', { timeout: 8000 });
+  };
 
   // 1) 扫描版 PDF 归入图片型，原样分页导入（不再拒绝）
   await Promise.all([
     page.waitForNavigation({ waitUntil: 'networkidle', timeout: 30000 }),
     page.locator('.home-import input[type=file]').setInputFiles(scanPdf),
   ]);
-  await page.waitForFunction(() => document.querySelector('.cover-card')?.textContent.includes('中国历代诗词'),
-    null, { timeout: 15000 });
+  await toShelf();
   const scanBooks = await (await fetch(`${API}/books`)).json();
   check('扫描版 PDF 原样导入', scanBooks.length === 1 && scanBooks[0].sourceType === 'pdf',
     JSON.stringify(scanBooks.map(b => b.sourceType)));
@@ -51,7 +56,8 @@ async function main() {
     page.waitForNavigation({ waitUntil: 'networkidle', timeout: 20000 }),
     page.locator('.home-import input[type=file]').setInputFiles(cnTxt),
   ]);
-  await page.waitForFunction(() => document.querySelector('.cover-card')?.textContent.includes('中文书名'),
+  await toShelf();
+  await page.waitForFunction(() => [...document.querySelectorAll('.cover-card')].some(e => e.textContent.includes('中文书名')),
     null, { timeout: 10000 });
   const coverTexts = await page.locator('.cover-card').allTextContents();
   check('中文文件名正确显示', coverTexts.some(t => t.includes('中文书名_质量测试')), coverTexts.join(' | '));
