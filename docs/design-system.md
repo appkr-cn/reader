@@ -269,7 +269,7 @@
 | 首页区块入场 | 550ms `--app-ease-out`，逐块延迟 60–80ms |
 | 横排书脊 hover 抬起 | 240ms `--app-ease-out`，只对该书 `translateY(-20%)`；指针移开立即归位，不改宽高 |
 | 弹层 | 280ms `--app-ease-out` |
-| 翻页（阅读器） | 保持原代码，不在本规范内 |
+| 翻页（阅读器） | 分页算法不改；只重置滚动位置回页首，见 08.2 |
 
 - 只动 `transform / opacity / color / border-color`，不动宽高引发重排。
 - 尊重 `prefers-reduced-motion`，关闭入场与位移动画。
@@ -431,6 +431,27 @@ NO.001
 指针贴窗口上沿 48px / 下沿 80px 时工具条临时淡入（`edgePeek`），离开即淡出，尺寸同样不变；
 切换后 320ms 内不响应热区，避免刚点完又被弹回来。
 
+### 8.2 翻页视角（回到页首）
+
+阅读区的滚动容器是**复用的 DOM**：换章 / 换页只替换里面的内容，浏览器不会自动把
+`scrollTop` 归零。实测两处残留：
+
+| 场景 | 容器 | 现象 |
+| --- | --- | --- |
+| 连续滚动，跳回**已缓存**章节 | `.surface-scroll` | 正文不塌陷，`scrollTop` 原样保留（13427px），新章节从页尾开始 |
+| 图片型 PDF 点「下一页」 | `.pdf-stage` | canvas 重绘但 `scrollTop` 保留（815px），视角仍在上一页位置 |
+
+首次点「下一章」时章节尚未缓存，正文短暂塌陷会被浏览器夹回 0，只是碰巧正常；
+目录跳章、上一章、二刷都会命中残留。**规则**：
+
+- 文本：`section` / `page` / `title` / `flow` / `doublePage` 变化后把 `.surface-scroll.scrollTop` 归零；
+- PDF：`page` / `bookId` 变化后把 `.pdf-stage` 的 `scrollTop` / `scrollLeft` 归零；
+- 分页模式本来就是横向 `translateX`，没有纵向滚动容器，归零无副作用；
+- **只在换页 / 换章时归零**：`resize`、图片加载、字号 / 栏宽设置、PDF 缩放与
+  「适应宽度 / 页高」切换都不重置，否则会把读到一半的位置拉回顶部。
+
+专项回归见 `tests/reading-scroll.mjs`。
+
 ## 09 响应式
 
 | 断点 | 变化 |
@@ -492,3 +513,7 @@ NO.001
 应用外壳的改版只允许替换 SideNav / HomePane / BookShelf3D / BookCoverGrid 及其新增组件，
 不改变上述文件的模板、脚本与主题变量。阅读页顶栏仅可调整返回书架入口与书名展示，
 不得恢复横向书单条（原 `BookStrip.vue` 已删除）。
+
+**例外**：用户明确提出的阅读器功能缺陷允许修（如 08.2「翻页后视角停在页尾」，只改
+`ReadingSurface.vue` / `PdfPagePane.vue` 的滚动位置归零），但不得改变四模式的版式、
+分页算法、翻页逻辑与主题色值；这类改动必须补专项回归。

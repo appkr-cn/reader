@@ -72,6 +72,14 @@
   （会变成深色底上的弹窗，两侧留下大片「桌面」空洞）。书页 `.sheet` 宽度 =
   `--measure + 2 × --pad-x` 居中，`--measure` 就是正文实际行宽；页眉页脚的左右 padding 用 `--pad-x`
   跟随正文，禁止再贴到窗口两端。图片型 PDF 例外，整幅原页不限栏宽。
+- **翻页 / 换章后视角一律回到页首**：阅读区滚动容器是复用的 DOM，内容替换不会重置
+  `scrollTop`；章节已缓存时正文不塌陷，跳回读过的章节会停在上一章的页尾（实测残留 13427px），
+  图片型 PDF 翻页则残留 `.pdf-stage` 的 815px。`ReadingSurface` 在 `section` / `page` /
+  `title` / `flow` / `doublePage` 变化时把 `.surface-scroll.scrollTop` 归零，`PdfPagePane`
+  在 `page` / `bookId` 变化时把 `.pdf-stage` 的 `scrollTop` / `scrollLeft` 归零；
+  **只在换页 / 换章时归零**——`resize`、图片加载、字号 / 栏宽设置、PDF 缩放与适应模式切换
+  不重置（不打断正在阅读的位置）。分页模式靠 `translateX` 横向翻页、没有纵向滚动容器，不受影响。
+  专项回归 `tests/reading-scroll.mjs`；规矩见 `docs/design-system.md` 08.2。
 - 导入链路**魔数优先于扩展名**（`server/src/services/detect.js`）。扩展名只作提示：
   改名成 `.txt` 的 DOCX 必须被识别成 docx 并给出明确说明，不能当 UTF-8 文本读成乱码。
 - 任何用户文件的文本解码都走 `server/src/services/text-decoder.js` 的 `decodeText`，

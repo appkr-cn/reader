@@ -30,7 +30,7 @@ async function loadDoc() {
     // 等一帧让目录/工具栏完成布局，避免按错误的可视宽度计算缩放
     await new Promise(r => requestAnimationFrame(() => r()));
     if (cancelled) return;
-    await renderPage();
+    await renderPage({ top: true });
   } catch (e) {
     if (!cancelled) error.value = e.message || 'PDF 渲染失败';
   } finally {
@@ -38,7 +38,19 @@ async function loadDoc() {
   }
 }
 
-async function renderPage() {
+/* 换页后视角回到页首。`.pdf-stage` 是复用的滚动容器，翻页只重绘 canvas，
+   scrollTop 会原样保留上一页滚到的位置（实测停在 815px 的页尾）。
+   只在换页 / 换书时归零；缩放、适应模式切换、窗口 / 侧栏 resize 不重置，
+   否则会把正在阅读的位置拉回顶部。 */
+function resetStageScroll() {
+  const stage = stageRef.value;
+  if (!stage) return;
+  stage.scrollTop = 0;
+  stage.scrollLeft = 0;
+}
+
+async function renderPage({ top = false } = {}) {
+  if (top) resetStageScroll();
   if (!doc || !canvasRef.value || !stageRef.value) return;
   if (renderTask) { renderTask.cancel(); renderTask = null; }
   try {
@@ -61,6 +73,8 @@ async function renderPage() {
     canvas.height = Math.floor(viewport.height * ratio);
     canvas.style.width = `${Math.floor(viewport.width)}px`;
     canvas.style.height = `${Math.floor(viewport.height)}px`;
+    // canvas 尺寸变化会重新撑开滚动区，尺寸落定后再归零一次
+    if (top) resetStageScroll();
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     renderTask = page.render({ canvasContext: ctx, viewport });
     await renderTask.promise;
@@ -81,13 +95,13 @@ function setFit(mode) {
 }
 
 watch(() => props.bookId, () => { doc?.destroy?.(); doc = null; loadDoc(); });
-watch(() => props.page, () => renderPage());
+watch(() => props.page, () => renderPage({ top: true }));
 
 let resizeTimer;
 let ro;
 function onResize() {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(renderPage, 120);
+  resizeTimer = setTimeout(() => renderPage(), 120);
 }
 
 onMounted(() => {

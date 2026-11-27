@@ -14,6 +14,7 @@ const emit = defineEmits(['pages-change', 'measured']);
 
 const viewportRef = ref(null);
 const columnsRef = ref(null);
+const scrollRef = ref(null);
 const pageWidth = ref(0);
 const totalPages = ref(1);
 let debounceTimer = null;
@@ -57,16 +58,27 @@ function applyOffset() {
   cols.style.transform = `translateX(-${screen * pageWidth.value}px)`;
 }
 
+/* 翻页 / 换章后视角回到页首。
+   `.surface-scroll` 是复用的 DOM：换章只替换里面的 ArticleBody，容器本身不重建，
+   所以 scrollTop 会原样继承上一章读到的位置。章节已缓存时内容不会短暂塌陷，
+   浏览器没机会把 scrollTop 夹回 0，新章节就会从页尾开始（实测残留 13427px）。
+   只在「内容 / 页码 / 版式」变化时归零；measure() 由 resize、图片加载、字号设置
+   等触发，那些场景不重置，避免打断正在阅读的位置。 */
+function scrollToTop() {
+  const el = scrollRef.value;
+  if (el && el.scrollTop) el.scrollTop = 0;
+}
+
 function scheduleMeasure() {
   clearTimeout(debounceTimer);
   debounceTimer = setTimeout(measure, 60);
 }
 
-watch(() => props.section, () => { totalPages.value = 1; scheduleMeasure(); });
-watch(() => props.page, applyOffset);
-watch(() => [props.flow, props.doublePage], scheduleMeasure);
+watch(() => props.section, () => { totalPages.value = 1; scheduleMeasure(); nextTick(scrollToTop); });
+watch(() => props.page, () => { applyOffset(); scrollToTop(); });
+watch(() => [props.flow, props.doublePage], () => { scheduleMeasure(); nextTick(scrollToTop); });
 watch(() => props.settings, scheduleMeasure, { deep: true });
-watch(() => props.title, scheduleMeasure);
+watch(() => props.title, () => { scheduleMeasure(); nextTick(scrollToTop); });
 
 let ro;
 onMounted(() => {
@@ -87,7 +99,7 @@ defineExpose({ measure });
 </script>
 
 <template>
-  <div class="surface-scroll" :class="`flow-${flow}`">
+  <div ref="scrollRef" class="surface-scroll" :class="`flow-${flow}`">
     <div class="paper-root">
       <div v-if="flow === 'paginated'" ref="viewportRef" class="page-viewport" :class="{ double: doublePage }">
         <div ref="columnsRef" class="page-columns">

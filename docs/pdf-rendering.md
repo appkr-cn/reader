@@ -97,6 +97,10 @@ useSystemFonts: true
 
 分页引擎、四套主题、沉浸模式只淡出工具条、页眉页脚占位等规矩全部保持不变。
 
+翻页（`page` / `bookId` 变化）时 `PdfPagePane` 会把 `.pdf-stage` 的 `scrollTop` / `scrollLeft`
+归零，视角回到页首；缩放、适应宽度 / 页高切换与 resize **不重置**，避免把读到一半的位置
+拉回顶部。专项回归见 `tests/reading-scroll.mjs`，规矩见 `docs/design-system.md` 08.2。
+
 ---
 
 ## 04 与重排类的边界
