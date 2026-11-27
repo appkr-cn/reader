@@ -65,7 +65,17 @@ async function main() {
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
   check('3D 书架渲染', await page.locator('.shelf-book').count() >= 3);
   check('书架有一本居中选中', await page.locator('.shelf-book.active').count() === 1);
-  check('选中封面显示开卷提示', (await page.locator('.shelf-book.active .cover-open').textContent()).includes('阅读'));
+  check('选中书露出封面', (await page.locator('.shelf-book.active .cover-title').textContent()).trim()
+    === (await page.locator('.info-title').textContent()).trim());
+
+  // 点击书架只换选中，不进入阅读
+  const pickedTitle = await page.locator('.shelf-book').first().getAttribute('title');
+  await page.locator('.shelf-book').first().click();
+  await page.waitForTimeout(700);
+  check('点击书架不跳转阅读', await page.locator('.reader').count() === 0);
+  check('点击书架只切换选中', await page.locator('.shelf-book.active').count() === 1);
+  check('选中信息联动', (await page.locator('.info-title').textContent()).trim() === pickedTitle,
+    `${pickedTitle} / ${(await page.locator('.info-title').textContent()).trim()}`);
 
   const counterBefore = (await page.locator('.ctrl-count').textContent()).replace(/\s+/g, ' ');
   const titleBefore = await page.locator('.info-title').textContent();
@@ -94,12 +104,15 @@ async function main() {
   check('拖动切换书籍', titleAfterDrag !== titleAfterKey, `${titleAfterKey} -> ${titleAfterDrag}`);
   check('拖动不会误开书籍', await page.locator('.reader').count() === 0);
 
-  // 回车开卷
+  // 回车不开卷：阅读只由下方按钮触发
   await page.evaluate(() => document.activeElement?.blur());
   const titleBeforeEnter = (await page.locator('.info-title').textContent()).trim();
   await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  check('回车不直接开卷', await page.locator('.reader').count() === 0);
+  await page.locator('.open-btn').click();
   await page.waitForSelector('.reader', { timeout: 8000 });
-  check('回车打开选中书籍', (await page.locator('.book-name').textContent()).trim() === titleBeforeEnter);
+  check('下方按钮打开选中书籍', (await page.locator('.book-name').textContent()).trim() === titleBeforeEnter);
 
   // 4) 阅读中点击分类 → 回到宫格
   await page.locator('.cat-item').nth(1).click();

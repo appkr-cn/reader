@@ -142,11 +142,6 @@ function onKey(e) {
   if (view.value !== 'discover' || !books.value.length) return;
   if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
   if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
-  // 选中态直接回车开书（焦点在按钮上时交给按钮自身处理）
-  if (e.key === 'Enter' && (e.target === document.body || e.target === document.documentElement)) {
-    e.preventDefault();
-    openBook(current.value);
-  }
 }
 
 onMounted(() => window.addEventListener('keydown', onKey));
@@ -259,7 +254,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
               :index="index"
               @select="select"
               @step="step"
-              @open="openBook"
             />
 
             <div v-if="current" class="book-info app-reveal">
@@ -282,7 +276,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                 <span>{{ pad(books.length) }}</span>
               </span>
               <button class="step-btn" aria-label="下一本" @click="step(1)">›</button>
-              <span class="ctrl-hint">拖动 / ← → 切换 · 回车开卷</span>
+              <span class="ctrl-hint">拖动 / ← → 换书 · 开卷用下方按钮</span>
             </div>
 
             <div class="end-mark" aria-hidden="true">

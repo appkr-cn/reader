@@ -9,3 +9,6 @@ tests/fixtures/
 .DS_Store
 *.log
 server/data/*.bak-*
+.tmp/
+tests/_shot*.png
+tests/_shot*.mjs
