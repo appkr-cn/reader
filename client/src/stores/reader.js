@@ -125,6 +125,13 @@ export const useReaderStore = defineStore('reader', {
       this.libraryView = 'grid';
     },
 
+    // 回到主页：发现版面 + 全部书籍（面包屑「书斋 / 发现」的根）
+    goHome() {
+      this.pane = 'library';
+      this.libraryView = 'discover';
+      this._activeCategory = 1;
+    },
+
     // 进入书架页：'grid' 书架宫格 / 'discover' 3D 发现
     goLibrary(view = 'discover') {
       this.pane = 'library';
@@ -215,19 +222,21 @@ export const useReaderStore = defineStore('reader', {
       await api.books.progress(this.currentBook.id, this.currentChapter, page);
     },
 
+    // 导入完成后原地刷新书库，保留当前分类 / 视图 / 阅读位置。
+    // 不再 window.location.reload()：整页刷新会把导航状态重置回默认主页。
     async importBook(file, meta) {
       this.importing = true;
       this.importHint = '正在解析文件、建立目录与骨架…';
       try {
         const result = await api.books.import(file, meta);
-        this.importHint = '解析完成，正在刷新页面…';
-        await new Promise(resolve => setTimeout(resolve, 700));
-        window.location.reload();
+        this.importHint = '解析完成，正在刷新书库…';
+        this.books = await api.books.list();
+        // 让「解析完成」反馈短暂停留，避免提示一闪而过
+        await new Promise(resolve => setTimeout(resolve, 600));
         return result;
-      } catch (e) {
+      } finally {
         this.importing = false;
         this.importHint = '';
-        throw e;
       }
     },
 

@@ -232,7 +232,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     <div class="home-fx" aria-hidden="true"></div>
 
     <header class="home-top">
-      <button class="home-chip" title="回到全部书籍" @click="goRoot">
+      <button class="home-chip" title="回到主页（发现）" @click="store.goHome()">
         <span class="chip-dot" aria-hidden="true"></span>
         <span class="chip-root">书斋</span>
         <span class="chip-sep" aria-hidden="true">/</span>

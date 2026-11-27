@@ -30,18 +30,21 @@ async function main() {
   const browser = await chromium.launch({ executablePath: EDGE, headless: true });
   const page = await browser.newPage();
   await page.goto(BASE, { waitUntil: 'networkidle' });
-  // 每次导入都会 reload 回「发现」主页；需要宫格封面断言时先切过去
+  // 导入完成后原地刷新书库、留在当前页（不再整页 reload）；需要宫格封面断言时显式切过去
+  const importFile = async (file) => {
+    const shown = page.waitForSelector('.import-hint', { state: 'visible', timeout: 15000 });
+    await page.locator('.home-import input[type=file]').setInputFiles(file);
+    await shown;
+    await page.waitForSelector('.import-overlay', { state: 'hidden', timeout: 30000 });
+  };
   const toShelf = async () => {
-    await page.waitForFunction(() => document.querySelectorAll('.shelf-book').length >= 1, null, { timeout: 15000 });
     await page.locator('.dock button', { hasText: '书架' }).click();
     await page.waitForSelector('.cover-card', { timeout: 8000 });
   };
 
   // 1) 扫描版 PDF 归入图片型，原样分页导入（不再拒绝）
-  await Promise.all([
-    page.waitForNavigation({ waitUntil: 'networkidle', timeout: 30000 }),
-    page.locator('.home-import input[type=file]').setInputFiles(scanPdf),
-  ]);
+  await importFile(scanPdf);
+  check('导入后仍留在发现主页', (await page.locator('.home-chip .chip-cur').textContent()).trim() === '发现');
   await toShelf();
   const scanBooks = await (await fetch(`${API}/books`)).json();
   check('扫描版 PDF 原样导入', scanBooks.length === 1 && scanBooks[0].sourceType === 'pdf',
@@ -52,11 +55,8 @@ async function main() {
     JSON.stringify(scanBooks[0].toc?.length));
 
   // 2) 中文文件名 TXT 正常导入且名称正确（书架页顶部导入键）
-  await Promise.all([
-    page.waitForNavigation({ waitUntil: 'networkidle', timeout: 20000 }),
-    page.locator('.home-import input[type=file]').setInputFiles(cnTxt),
-  ]);
-  await toShelf();
+  await importFile(cnTxt);
+  check('第二次导入后仍留在书架宫格', await page.locator('.cover-card').count() >= 1);
   await page.waitForFunction(() => [...document.querySelectorAll('.cover-card')].some(e => e.textContent.includes('中文书名')),
     null, { timeout: 10000 });
   const coverTexts = await page.locator('.cover-card').allTextContents();

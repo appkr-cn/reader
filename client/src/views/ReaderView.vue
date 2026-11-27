@@ -165,7 +165,7 @@ async function onImport(file) {
     await store.importBook(file, { categoryId });
   } catch (e) {
     alert('导入失败：' + e.message);
-    await store.init();
+    // 不再整页刷新：导入失败也保留当前分类与视图
   }
 }
 </script>
@@ -375,7 +375,7 @@ async function onImport(file) {
       <div class="import-card">
         <div class="import-spinner"></div>
         <div class="import-hint">{{ store.importHint }}</div>
-        <div class="import-sub">解析完成后将自动刷新页面</div>
+        <div class="import-sub">完成后会留在当前页</div>
       </div>
     </div>
   </div>

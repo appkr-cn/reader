@@ -41,18 +41,18 @@ async function main() {
   check('空书库展示居中导入', await page.locator('.home-import').count() === 1);
   check('顶部横向书单已移除', await page.locator('.book-chip').count() === 0);
 
-  // 从发现主页导入 TXT：先给出解析提示，随后自动刷新页面
+  // 从发现主页导入 TXT：解析提示可见，完成后原地刷新书库、留在当前页（不再整页 reload）
   const hintPromise = page.waitForSelector('.import-hint', { timeout: 10000 })
     .then(() => page.locator('.import-hint').textContent());
-  const navPromise = page.waitForNavigation({ waitUntil: 'networkidle', timeout: 20000 });
   await page.locator('.home-import input[type=file]').setInputFiles(txtPath);
   const hintText = await hintPromise;
   check('导入显示解析提示', /解析|骨架|缓存/.test(hintText), hintText);
-  await navPromise;
+  await page.waitForSelector('.import-overlay', { state: 'hidden', timeout: 20000 });
   await page.waitForFunction(() => document.querySelectorAll('.shelf-book').length >= 1, null, { timeout: 10000 });
   check('导入后书籍出现在发现版面', await page.locator('.shelf-book').count() >= 1);
-  check('刷新后解析提示消失', await page.locator('.import-hint').count() === 0);
-  check('刷新后仍无横向书单', await page.locator('.book-chip').count() === 0);
+  check('导入后解析提示消失', await page.locator('.import-hint').count() === 0);
+  check('导入后仍留在当前页（发现主页）', (await page.locator('.home-chip .chip-cur').textContent()).trim() === '发现');
+  check('导入后仍无横向书单', await page.locator('.book-chip').count() === 0);
 
   // 切到书架宫格，点封面进入阅读流程
   await page.locator('.dock button', { hasText: '书架' }).click();
@@ -315,7 +315,12 @@ async function main() {
   check('从空分类切回全部书籍', await page.locator('.cover-card').count() >= 1);
   await page.locator('.home-chip').click();
   await page.waitForTimeout(400);
-  check('面包屑回到全部书籍', await page.locator('.cover-card').count() >= 1);
+  check('面包屑回到发现主页而非全部书籍宫格',
+    await page.locator('.shelf-book').count() >= 1 && await page.locator('.cover-card').count() === 0
+    && (await page.locator('.home-chip .chip-cur').textContent()).trim() === '发现');
+  // 回宫格继续进度流程
+  await page.locator('.dock button', { hasText: '书架' }).click();
+  await page.waitForSelector('.cover-card', { timeout: 8000 });
 
   // 进度保存（后端验证）
   await page.locator('.cover-card').first().click();
