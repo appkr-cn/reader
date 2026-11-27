@@ -110,7 +110,7 @@
   `--app-*` 令牌（`client/src/styles/tokens.css`），荧光绿仅作编号/状态/激活标记；
   阅读器四模式（分页 / 滚动 / 双页 / 图片型 PDF）与四套阅读主题是受保护区，不套用。
 - 代码复用优先：内容不同靠数据/props 驱动，禁止因内容差异复制组件。
-- 版本号以根 `package.json` 为单一数据源：当前 `1.1.0-beta.1`（Beta 阶段）。
+- 版本号以根 `package.json` 为单一数据源：当前 `1.1.0-beta.2`（Beta 阶段）。
   `client/vite.config.js` 用 `define` 注入 `__APP_VERSION__` / `__APP_STAGE__` 供侧栏徽标显示；
   发版时同步 `client/package.json` 与 `server/package.json`，并打 `v<version>` 附注标签。
 - 项目根目录：`D:/Projects/reader/`。
