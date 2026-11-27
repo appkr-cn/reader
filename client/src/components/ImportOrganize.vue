@@ -2,6 +2,20 @@
 // 批量导入「整理台」：选中多个文件后不立即解析入库，先逐本核对
 // 书名精简 / 作者 / 归属导航分类 / 推荐语，确认后才交给父组件批量导入。
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { api } from '../api';
+
+// 大文件不在浏览器里读进内存算哈希，交给后端 /import 兜底判重
+const MAX_PRECHECK = 100 * 1024 * 1024;
+
+async function sha256File(file) {
+  if (!globalThis.crypto?.subtle || file.size > MAX_PRECHECK) return '';
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return '';
+  }
+}
 
 const props = defineProps({
   files: { type: Array, required: true },
@@ -35,6 +49,8 @@ function makeDraft(file) {
     // 追加的文件也沿用「统一归类」当前的选择，而不是退回初始默认分类
     categoryId: bulkCategory.value === '' ? '' : String(bulkCategory.value),
     recommendation: '',
+    hash: '',
+    force: false,
   };
 }
 
@@ -42,6 +58,31 @@ const drafts = ref(props.files.map(makeDraft));
 const appendInput = ref(null);
 const busy = ref(false);
 const note = ref('');
+const checking = ref(false);
+const dupeMap = ref({});          // hash -> 库内已有书
+
+// 选完文件只做「提示级」预检：后端 /check-duplicates 精确匹配内容哈希。
+// 预检失败或未完成都不阻塞确认，后端 /import 的 409 仍会兜底。
+async function runPrecheck() {
+  checking.value = true;
+  try {
+    const pending = drafts.value.filter(d => d.hash === '');
+    for (const d of pending) d.hash = await sha256File(d.file);
+    const hashes = [...new Set(drafts.value.map(d => d.hash).filter(Boolean))];
+    if (!hashes.length) return;
+    const { matches } = await api.books.checkDuplicates(hashes);
+    const next = { ...dupeMap.value };
+    for (const h of hashes) if (matches[h]) next[h] = matches[h];
+    dupeMap.value = next;
+  } catch {
+    // 接口不可用时静默降级，不影响导入
+  } finally {
+    checking.value = false;
+  }
+}
+
+const dupeCount = computed(() => drafts.value.filter(d => dupeMap.value[d.hash] && !d.force).length);
+const effectiveCount = computed(() => drafts.value.length - dupeCount.value);
 
 function pad(n) { return String(n).padStart(2, '0'); }
 function fmtSize(bytes) {
@@ -59,6 +100,7 @@ function onAppend(e) {
   const picked = Array.from(e.target.files || []);
   if (picked.length) drafts.value.push(...picked.map(makeDraft));
   e.target.value = '';
+  if (picked.length) runPrecheck();
 }
 function applyBulk() {
   if (!drafts.value.length) return;
@@ -71,16 +113,20 @@ function flash(text) {
   flash._t = setTimeout(() => { note.value = ''; }, 2600);
 }
 function confirm() {
-  if (busy.value || !drafts.value.length) return;
-  // 书名留空时回退到文件名精简结果，避免后端收到空标题
-  const items = drafts.value.map(d => ({
-    file: d.file,
-    fileName: d.fileName,
-    title: (d.title || '').trim() || refineTitle(d.fileName),
-    author: (d.author || '').trim(),
-    categoryId: d.categoryId === '' ? null : Number(d.categoryId),
-    recommendation: (d.recommendation || '').trim(),
-  }));
+  if (busy.value || !effectiveCount.value) return;
+  // 书名留空时回退到文件名精简结果；预检命中的重复默认排除，
+  // 勾选「仍要导入」的带 force 交给后端显式放行。
+  const items = drafts.value
+    .filter(d => !(dupeMap.value[d.hash] && !d.force))
+    .map(d => ({
+      file: d.file,
+      fileName: d.fileName,
+      title: (d.title || '').trim() || refineTitle(d.fileName),
+      author: (d.author || '').trim(),
+      categoryId: d.categoryId === '' ? null : Number(d.categoryId),
+      recommendation: (d.recommendation || '').trim(),
+      ...(d.force && dupeMap.value[d.hash] ? { force: true } : {}),
+    }));
   busy.value = true;
   emit('confirm', items);
 }
@@ -88,7 +134,10 @@ function confirm() {
 function onKey(e) {
   if (e.key === 'Escape' && !busy.value) { e.preventDefault(); emit('close'); }
 }
-onMounted(() => window.addEventListener('keydown', onKey));
+onMounted(() => {
+  window.addEventListener('keydown', onKey);
+  runPrecheck();
+});
 onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearTimeout(flash._t); });
 </script>
 
@@ -97,7 +146,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearTimeo
     <section class="org-panel" role="dialog" aria-modal="true" aria-label="批量导入整理">
       <header class="org-head">
         <span class="app-label">IMPORT / 入库整理</span>
-        <span class="org-head-mid">选中 {{ drafts.length }} 个文件 · 确认后才会解析加入书架</span>
+        <span class="org-head-mid">选中 {{ drafts.length }} 个文件 · 确认后才会解析加入书架<span v-if="dupeCount"> · 检测到 {{ dupeCount }} 本已存在</span><span v-if="checking"> · 正在核对…</span></span>
         <button class="esc-btn" :disabled="busy" @click="emit('close')">ESC</button>
       </header>
 
@@ -122,6 +171,14 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearTimeo
             <span class="org-file" :title="d.fileName">{{ d.fileName }}</span>
             <span class="org-file-meta">{{ extOf(d.fileName) }} · {{ fmtSize(d.file.size) }}</span>
             <button class="org-remove" :disabled="busy" :aria-label="`移除 ${d.fileName}`" @click="removeAt(i)">×</button>
+          </div>
+          <div v-if="dupeMap[d.hash]" class="org-dup">
+            <span class="org-dup-tag">已存在</span>
+            <span class="org-dup-text">书架中已有《{{ dupeMap[d.hash].title }}》（{{ dupeMap[d.hash].fileName }}），默认跳过</span>
+            <label class="org-dup-force">
+              <input v-model="d.force" type="checkbox" :disabled="busy" aria-label="仍要导入" />
+              仍要导入
+            </label>
           </div>
           <div class="org-fields">
             <label class="org-field f-title">
@@ -154,7 +211,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearTimeo
         <span class="org-foot-spacer"></span>
         <button class="org-btn ghost" :disabled="busy" @click="emit('close')">取消</button>
         <button class="org-btn primary app-cut" :disabled="busy || !drafts.length" @click="confirm">
-          {{ busy ? '正在导入…' : `确认加入书架（${drafts.length} 本）` }}
+          {{ busy ? '正在导入…' : `确认加入书架（${effectiveCount} 本）` }}
           <span aria-hidden="true">↗</span>
         </button>
       </footer>
@@ -312,6 +369,38 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearTimeo
 .org-remove:hover:not(:disabled) { color: #c0392b; border-color: currentColor; }
 html[data-ui="dark"] .org-remove:hover:not(:disabled) { color: #ff7a68; }
 .org-remove:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.org-dup {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 9px;
+  padding: 7px 10px;
+  border: 1px solid var(--app-line-strong);
+  border-left: 2px solid var(--app-accent-strong);
+  background: var(--app-panel-soft);
+  font-size: var(--app-fs-note);
+  color: var(--app-muted);
+}
+.org-dup-tag {
+  flex: 0 0 auto;
+  font-family: var(--app-mono);
+  font-size: var(--app-fs-micro);
+  letter-spacing: 0.08em;
+  color: var(--app-accent-strong);
+}
+.org-dup-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.org-dup-force {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  color: var(--app-ink);
+  cursor: pointer;
+}
+.org-dup-force input { accent-color: var(--app-accent-strong); }
 
 .org-fields {
   display: grid;

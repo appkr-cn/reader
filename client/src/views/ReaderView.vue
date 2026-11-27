@@ -163,10 +163,22 @@ onBeforeUnmount(() => {
 async function onImport(items) {
   try {
     const result = await store.importBooks(items);
-    if (result.failed?.length) {
-      alert(`已加入 ${result.imported} / ${result.total} 本，以下未成功：\n` +
-        result.failed.map(f => `· ${f.name}：${f.error}`).join('\n'));
+    const skipped = result.skipped || [];
+    const failed = result.failed || [];
+    if (!skipped.length && !failed.length) return;
+    const head = [`已加入 ${result.imported} / ${result.total} 本`];
+    if (skipped.length) head.push(`已跳过 ${skipped.length} 本重复`);
+    if (failed.length) head.push(`失败 ${failed.length} 本`);
+    const lines = [];
+    if (skipped.length) {
+      lines.push('已在书架、已跳过：');
+      lines.push(...skipped.map(s => `· ${s.name}${s.existing ? `（已有《${s.existing}》）` : ''}`));
     }
+    if (failed.length) {
+      lines.push('以下未成功：');
+      lines.push(...failed.map(f => `· ${f.name}：${f.error}`));
+    }
+    alert(head.join(' · ') + '\n\n' + lines.join('\n'));
   } catch (e) {
     alert('导入失败：' + e.message);
     // 不再整页刷新：导入失败也保留当前分类与视图

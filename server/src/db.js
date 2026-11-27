@@ -31,6 +31,8 @@ db.exec(`
     page_count INTEGER NOT NULL DEFAULT 0,
     summary TEXT DEFAULT '',
     recommendation TEXT NOT NULL DEFAULT '',
+    content_hash TEXT NOT NULL DEFAULT '',
+    file_size INTEGER NOT NULL DEFAULT 0,
     toc TEXT NOT NULL DEFAULT '[]',
     skeleton TEXT NOT NULL DEFAULT '{}',
     progress_chapter INTEGER NOT NULL DEFAULT 0,
@@ -77,6 +79,12 @@ if (!bookCols.includes('rendition')) db.exec("ALTER TABLE books ADD COLUMN rendi
 if (!bookCols.includes('meta')) db.exec("ALTER TABLE books ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'");
 // 迁移：导入整理时填写的推荐语（书架模式选中书的信息区展示），幂等
 if (!bookCols.includes('recommendation')) db.exec("ALTER TABLE books ADD COLUMN recommendation TEXT NOT NULL DEFAULT ''");
+// 迁移：全局判重用的原文件内容指纹，幂等。旧行的空值由 routes/books.js 启动时回填。
+if (!bookCols.includes('content_hash')) db.exec("ALTER TABLE books ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''");
+if (!bookCols.includes('file_size')) db.exec("ALTER TABLE books ADD COLUMN file_size INTEGER NOT NULL DEFAULT 0");
+// 只建普通索引：存量库里可能已有重复组，UNIQUE 索引会在建索引时直接失败导致后端起不来。
+// 判重的唯一性由 /import 在应用层保证，存量重复交给「找出重复」清理入口处理。
+db.exec('CREATE INDEX IF NOT EXISTS idx_books_content_hash ON books(content_hash)');
 // 旧值归一：pre-paginated 是早期骨架里的写法，统一成 fixed
 db.exec("UPDATE books SET rendition = 'fixed' WHERE rendition = 'pre-paginated'");
 db.exec("UPDATE books SET rendition = 'fixed' WHERE source_type = 'pdf-image' AND rendition <> 'fixed'");

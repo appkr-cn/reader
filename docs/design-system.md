@@ -277,6 +277,22 @@
 - 作者缺失时显示「未署名」，不留空行。
 - 索引编号（`NO.001`）属于书架索引，不算书籍信息，可保留。
 
+### 5.10 导入判重与重复清理
+
+全局判重只认**原文件内容哈希**，不认文件名、书名或大小：同一本书改名、换扩展名、
+归到别的分类都算重复；同名但内容不同的两份文件必须都能入库。
+
+| 位置 | 呈现 |
+| --- | --- |
+| 整理台重复行 | `.org-dup`：荧光左竖线 +「已存在」标签 + 库内已有书名 / 原文件名 +「仍要导入」勾选 |
+| 整理台头部 | 「检测到 N 本已存在」，确认按钮只计未重复的本数 |
+| 导入结束汇总 | 「已加入 X / Y 本 · 已跳过 N 本重复 · 失败 K 本」，跳过与失败分开列 |
+| 书架管理条 | 「找出重复」→ 选中多余副本 → 复用「删除 + 二次确认」，保留每组最早一本 |
+
+- 预检是提示级：接口不可用或 `crypto.subtle` 不可用（非安全上下文）时静默降级，
+  后端 `/import` 的 409 仍会拦住并归入跳过清单，不会出现「重复书悄悄入库」。
+- 清理入口只做选中，不做自动删除；跨分类的副本不在当前视图时提示到「全部书籍」页再试。
+
 ---
 
 ## 06 动效规范
@@ -519,13 +535,15 @@ JS 只保留点击 `emit('select', i)` 与横向拖动 > 40px `emit('step', ±1)
 | 文件 | 职责 |
 | --- | --- |
 | `client/src/styles/tokens.css` | 全部 `--app-*` 令牌与通用类（`.app-label` / `.app-dots` / `.app-cut` / `.app-corners` / `.app-grid-bg`） |
-| `client/src/components/HomePane.vue` | 书架页：纯文本位置面包屑、目录头、宫格 / 横排书脊视图、信息区与当前书索引、底部 dock（宫格 / 书架 / 本地 / 我的）、搜索与概览浮层 |
+| `client/src/components/HomePane.vue` | 书架页：纯文本位置面包屑、目录头、宫格 / 横排书脊视图、信息区与当前书索引、底部 dock（宫格 / 书架 / 本地 / 我的）、搜索与概览浮层、管理条「找出重复」 |
 | `client/src/components/BookShelf3D.vue` | 横排书脊书架（可横向滚动视口、等宽等高底部对齐、hover 抬起 20%、当前书标记与自动滚动、首屏无选中、拖动翻书） |
 | `client/src/components/BookCoverGrid.vue` | 书封网格视图（悬停浮出阅读入口） |
 | `client/src/components/SideNav.vue` | 侧栏：发现入口、编号分类、折叠图标态、分类操作条（重命名 / 删除 / 排序）、「导航管理」入口、Teleport 浮层 |
 | `client/src/components/NavManager.vue` | 导航分类集中管理浮层：重命名 / 删除 / 上下移 / 新增、每类书数、默认分类保护、Teleport 到 body |
-| `client/src/components/ImportOrganize.vue` | 批量导入整理台：多选文件后逐本整理书名 / 作者 / 归属导航 / 推荐语，统一归类、追加、移除，确认后才入库 |
-| `client/src/stores/reader.js` | `pane` / `libraryView` 管理页面形态；`applySettings()` 同步 `data-ui`；`importBooks(items)` 批量逐本解析并返回失败清单 |
+| `client/src/components/ImportOrganize.vue` | 批量导入整理台：多选文件后逐本整理书名 / 作者 / 归属导航 / 推荐语，统一归类、追加、移除；内容哈希预检重复行并默认跳过、可「仍要导入」放行 |
+| `client/src/stores/reader.js` | `pane` / `libraryView` 管理页面形态；`applySettings()` 同步 `data-ui`；`importBooks(items)` 批量逐本解析并返回 `{ total, imported, skipped, failed }` |
+| `server/src/routes/books.js` | 导入解析、解析前内容哈希判重（409 + `force`）、启动时存量指纹回填、`/check-duplicates` 与 `/duplicates` |
+| `server/src/db.js` | `books.content_hash` / `books.file_size` 列、普通索引与幂等迁移（存量重复未清理前禁止 UNIQUE） |
 
 新增模块的检查清单：
 

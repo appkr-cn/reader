@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useReaderStore } from '../stores/reader';
+import { api } from '../api';
 import BookShelf3D from './BookShelf3D.vue';
 import BookCoverGrid from './BookCoverGrid.vue';
 import ImportOrganize from './ImportOrganize.vue';
@@ -186,6 +187,28 @@ function toggleAll() {
 function askDelete() {
   if (!selected.value.length || batchBusy.value) return;
   confirmOpen.value = true;
+}
+// 全局判重清理入口：按内容哈希找出重复组，保留每组最早一本，其余在当前视图内选中，
+// 交给既有的「删除 + 二次确认」流程处理，绝不自动删数据。
+async function findDuplicates() {
+  if (batchBusy.value) return;
+  batchBusy.value = true;
+  try {
+    const { groups, redundant } = await api.books.duplicates();
+    if (!redundant) { flash('没有发现重复文件'); return; }
+    const ids = groups.flatMap(g => g.books.slice(1).map(b => b.id));
+    const visible = new Set(books.value.map(b => b.id));
+    selected.value = ids.filter(id => visible.has(id));
+    if (!selected.value.length) {
+      flash(`发现 ${groups.length} 组重复，但多余副本不在当前视图，请到「全部书籍」页再试`);
+      return;
+    }
+    flash(`发现 ${groups.length} 组重复，已选中 ${selected.value.length} 本多余副本（保留每组最早一本），确认后点「删除」`);
+  } catch (err) {
+    flash('查找重复失败：' + err.message);
+  } finally {
+    batchBusy.value = false;
+  }
 }
 async function doMove() {
   if (!selected.value.length || batchBusy.value) return;
@@ -417,6 +440,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <span>{{ allSelected ? '取消全选' : '全选' }}</span>
       </button>
       <span class="mb-count"><strong>{{ pad(selected.length) }}</strong> / {{ pad(books.length) }}</span>
+      <button class="mb-btn" :disabled="batchBusy" title="按文件内容找出重复副本，选中多余本（保留每组最早一本）" @click="findDuplicates">找出重复</button>
       <span class="mb-spacer"></span>
       <div class="mb-move">
         <select v-model="moveTarget" :disabled="!selected.length || batchBusy" aria-label="选择目标分类">

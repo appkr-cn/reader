@@ -260,9 +260,10 @@ export const useReaderStore = defineStore('reader', {
     // 单本失败不阻断其余导入，返回成功数与失败清单供 UI 提示。
     async importBooks(items) {
       const list = Array.isArray(items) ? items : [];
-      if (!list.length) return { total: 0, imported: 0, failed: [] };
+      if (!list.length) return { total: 0, imported: 0, skipped: [], failed: [] };
       this.importing = true;
       const failed = [];
+      const skipped = [];
       let imported = 0;
       try {
         for (let i = 0; i < list.length; i++) {
@@ -274,17 +275,26 @@ export const useReaderStore = defineStore('reader', {
               author: it.author,
               categoryId: it.categoryId,
               recommendation: it.recommendation,
+              ...(it.force ? { force: 'true' } : {}),
             });
             imported++;
           } catch (err) {
-            failed.push({ name: it.title || it.fileName || '未命名', error: err.message });
+            // 后端判重命中不是「失败」：单独归入跳过清单，避免和解析失败混在一起
+            if (err.code === 'duplicate') {
+              skipped.push({
+                name: it.title || it.fileName || '未命名',
+                existing: err.duplicateOf?.title || '',
+              });
+            } else {
+              failed.push({ name: it.title || it.fileName || '未命名', error: err.message });
+            }
           }
         }
         this.importHint = '解析完成，正在刷新书库…';
         this.books = await api.books.list();
         // 让「解析完成」反馈短暂停留，避免提示一闪而过
         await new Promise(resolve => setTimeout(resolve, 600));
-        return { total: list.length, imported, failed };
+        return { total: list.length, imported, skipped, failed };
       } finally {
         this.importing = false;
         this.importHint = '';

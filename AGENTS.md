@@ -144,6 +144,24 @@
 - **推荐语**：`books.recommendation` 由导入整理写入，`cleanBook` / 列表 / 详情 / `PUT /books/:id`
   都要带上；`HomePane` 书架信息区在书名、作者之后用 `.info-reco` 展示（书名后、「开始阅读」
   同一信息区内），空值不渲染。宫格卡片与搜索结果仍只呈现书名 + 作者。
+- **全局判重（内容哈希）**：唯一判据是上传原始字节的 SHA-256，文件名 / 书名 / 作者 /
+  文件大小都不参与判定（实测「清税证明」文件名近似但内容不同，按名字判会误杀）。
+  `books.content_hash` / `books.file_size` 由 `/import` 写入，`cleanBook` 带出；
+  `db.js` 只建**普通索引**——存量库已有重复组时建 UNIQUE 索引会让后端启动直接失败。
+  `routes/books.js` 启动时幂等回填 `content_hash=''` 的老行（读 `uploads/<id>.<format>`），
+  不回填则全局判重对存量书无效。`/import` 在解析前算哈希查库，命中返回
+  `409 { code:'duplicate', duplicateOf }`，不解析 / 不落盘 / 不写 cache；`force=true` 才放行。
+  `POST /books/check-duplicates` 供整理台批量预检，`GET /books/duplicates` 返回存量重复组
+  （**必须定义在 `GET /:id` 之前**，否则路径被当成书籍 id）。
+- **判重的前端行为**：`ImportOrganize.vue` 用 `crypto.subtle` 逐本算 SHA-256 预检，命中行显示
+  `.org-dup`「已存在：《X》」并默认从确认列表排除，可勾「仍要导入」→ 带 `force` 放行；
+  `store.importBooks()` 把 409 归入 `skipped` 而非 `failed`，返回 `{ total, imported, skipped, failed }`；
+  `ReaderView.onImport()` 汇总「已加入 / 已跳过 / 失败」，**失败清单必须保留「以下未成功」字样**
+  （`tests/import-organize.mjs` 断言依赖）。`crypto.subtle` 只在安全上下文可用
+  （`127.0.0.1` 可用、局域网 http 不可用），不可用时静默降级，由后端 409 兜底。
+- **重复清理入口**：`HomePane` 管理条「找出重复」按 `GET /books/duplicates` 选中每组除最早一本
+  外的多余副本（只选当前视图可见的书），复用既有「删除 + 二次确认」流程，**绝不自动删数据**。
+  专项回归 `tests/dedupe.mjs`，须纳入全套回归。
 - **改导入 UI 流程必须同步 3 个旧 UI 导入脚本**：`tests/e2e.mjs`、`tests/import-quality.mjs`、
   `tests/import-stay.mjs` 的导入步骤都要按「选文件 → 等 `.org-panel` → 点 `.org-btn.primary`
   → 等 `.import-hint` / `.import-overlay` 隐藏」走；新增专项 `tests/import-organize.mjs`、

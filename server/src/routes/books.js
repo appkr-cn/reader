@@ -19,6 +19,33 @@ const tmpDir = path.join(dataDir, 'tmp');
 const cacheDir = path.join(dataDir, 'cache');
 fs.mkdirSync(tmpDir, { recursive: true });
 
+// 内容指纹只对上传的原始字节计算，判重发生在解析之前：
+// 同一本书改名 / 换扩展名 / 换分类都能拦住，且不会因书名识别差异误判。
+function sha256(buffer) {
+  return crypto.createHash('sha256').update(buffer).digest('hex');
+}
+
+// 存量回填：老库没有 content_hash，全局判重对它们是「隐形」的。
+// 启动时只处理空值行，读 uploads/<id>.<format> 补算，幂等；原文件丢失的历史行留空跳过。
+function backfillFingerprints() {
+  const rows = db.prepare("SELECT id, format FROM books WHERE content_hash IS NULL OR content_hash = ''").all();
+  if (!rows.length) return;
+  const upd = db.prepare('UPDATE books SET content_hash = ?, file_size = ? WHERE id = ?');
+  let done = 0;
+  for (const row of rows) {
+    const file = path.join(uploadsDir, `${row.id}.${row.format}`);
+    try {
+      const buffer = fs.readFileSync(file);
+      upd.run(sha256(buffer), buffer.length, row.id);
+      done++;
+    } catch {
+      // 原文件已丢失的历史行不参与判重，保持空值即可
+    }
+  }
+  if (done) console.log(`[dedupe] 已为 ${done} 本存量书回填内容指纹`);
+}
+backfillFingerprints();
+
 const MAX_UPLOAD = 300 * 1024 * 1024;
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, tmpDir),
@@ -61,6 +88,8 @@ function cleanBook(row) {
     progressChapter: row.progress_chapter,
     progressOffset: row.progress_offset,
     recommendation: row.recommendation || '',
+    contentHash: row.content_hash || '',
+    fileSize: row.file_size || 0,
     createdAt: row.created_at,
   };
 }
@@ -113,6 +142,46 @@ router.get('/', (_req, res) => {
   res.json(rows.map(b => ({ ...cleanBook(b), chapterCount: b.chapter_count })));
 });
 
+// 存量重复组：按内容哈希分组，供书架「找出重复」清理入口使用。
+// 必须放在 '/:id' 之前，否则 'duplicates' 会被当成书籍 id。
+router.get('/duplicates', (_req, res) => {
+  const hashes = db.prepare(`
+    SELECT content_hash FROM books WHERE content_hash <> ''
+    GROUP BY content_hash HAVING COUNT(*) > 1 ORDER BY MIN(created_at)
+  `).all();
+  const find = db.prepare(
+    'SELECT id, title, author, file_name, format, created_at FROM books WHERE content_hash = ? ORDER BY created_at ASC'
+  );
+  const groups = hashes.map(r => {
+    const books = find.all(r.content_hash).map(b => ({
+      id: b.id, title: b.title, author: b.author,
+      fileName: b.file_name, format: b.format, createdAt: b.created_at,
+    }));
+    return { contentHash: r.content_hash, count: books.length, books };
+  });
+  res.json({ groups, redundant: groups.reduce((n, g) => n + g.books.length - 1, 0) });
+});
+
+// 整理台预检：前端对每个 File 算 SHA-256 后批量查询，命中即在确认前标出重复。
+// 只按哈希精确匹配，文件名 / 大小不参与判定（实测同名不同内容会误杀）。
+router.post('/check-duplicates', (req, res) => {
+  const hashes = Array.isArray(req.body.hashes)
+    ? [...new Set(req.body.hashes.filter(h => typeof h === 'string' && /^[a-f0-9]{64}$/i.test(h)))].slice(0, 200)
+    : [];
+  const find = db.prepare(
+    'SELECT id, title, author, file_name, format, created_at FROM books WHERE content_hash = ? ORDER BY created_at ASC LIMIT 1'
+  );
+  const matches = {};
+  for (const h of hashes) {
+    const b = find.get(h);
+    if (b) matches[h] = {
+      id: b.id, title: b.title, author: b.author,
+      fileName: b.file_name, format: b.format, createdAt: b.created_at,
+    };
+  }
+  res.json({ matches });
+});
+
 // 按需加载单节正文：列表只传骨架，正文由此接口逐节取（懒加载）
 router.get('/:id/sections/:index', (req, res) => {
   const book = db.prepare('SELECT id FROM books WHERE id = ?').get(req.params.id);
@@ -150,6 +219,27 @@ router.post('/import', uploadSingle, async (req, res) => {
     if (!req.file) return res.status(400).json({ error: '未上传文件' });
     const originalname = normalizeFileName(req.file.originalname);
     const buffer = fs.readFileSync(tmpPath);
+    // 解析前先判重：哈希命中就丢弃临时文件直接返回，不解析、不落盘、不写 cache。
+    // force=true 用于「确实想在不同分类留一个副本」的显式放行。
+    const contentHash = sha256(buffer);
+    const fileSize = buffer.length;
+    const force = req.body.force === true || String(req.body.force || '') === 'true';
+    if (!force) {
+      const dup = db.prepare(
+        'SELECT id, title, author, file_name, format FROM books WHERE content_hash = ? ORDER BY created_at ASC LIMIT 1'
+      ).get(contentHash);
+      if (dup) {
+        fs.rmSync(tmpPath, { force: true });
+        return res.status(409).json({
+          code: 'duplicate',
+          error: `《${dup.title}》已在书架中，已跳过`,
+          duplicateOf: {
+            id: dup.id, title: dup.title, author: dup.author,
+            fileName: dup.file_name, format: dup.format,
+          },
+        });
+      }
+    }
     // id 先定：DOCX / EPUB 抽出的图片要直接落到 cache/<id>/，blocks 里存最终 asset URL
     const id = crypto.randomUUID();
     createdId = id;
@@ -190,12 +280,12 @@ router.post('/import', uploadSingle, async (req, res) => {
     fs.renameSync(tmpPath, path.join(uploadsDir, storedName));
 
     const save = db.transaction(() => {
-      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, source_type, rendition, meta, page_count, toc, skeleton, title_source, author_source, recommendation, created_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      db.prepare(`INSERT INTO books (id, title, author, category_id, format, file_name, source_type, rendition, meta, page_count, toc, skeleton, title_source, author_source, recommendation, content_hash, file_size, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(id, title, author, categoryId, format, originalname, sourceType,
           skeleton.rendition, JSON.stringify(meta || {}), pageCount,
           JSON.stringify(toc || []), JSON.stringify(skeleton), titleSource, authorSource,
-          recommendation, new Date().toISOString());
+          recommendation, contentHash, fileSize, new Date().toISOString());
       const ins = db.prepare('INSERT INTO chapters (book_id, chapter_index, title, text, body, blocks, notes) VALUES (?, ?, ?, ?, ?, ?, ?)');
       chapters.forEach((c, i) => ins.run(
         id, i, c.title, c.text || '', (c.body || []).join('\n\n'),
@@ -207,7 +297,7 @@ router.post('/import', uploadSingle, async (req, res) => {
     res.status(201).json({
       id, title, author, chapterCount: chapters.length, format,
       rendition: skeleton.rendition, encoding: meta?.encoding || null, skeleton,
-      categoryId, recommendation,
+      categoryId, recommendation, contentHash, fileSize,
     });
   } catch (err) {
     // 未预期的解析异常保留堆栈，方便从服务日志定位具体格式与文件

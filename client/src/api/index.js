@@ -27,9 +27,21 @@ export const api = {
       Object.entries(meta).forEach(([k, v]) => v != null && form.append(k, v));
       const res = await fetch('/api/books/import', { method: 'POST', body: form });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '导入失败');
+      if (!res.ok) {
+        const err = new Error(data.error || '导入失败');
+        err.status = res.status;
+        err.code = data.code || null;
+        err.duplicateOf = data.duplicateOf || null;
+        throw err;
+      }
       return data;
     },
+    // 整理台预检：前端算好每个文件的 SHA-256，批量问后端是否已存在
+    checkDuplicates: (hashes) => request('/books/check-duplicates', {
+      method: 'POST', body: JSON.stringify({ hashes }),
+    }),
+    // 存量重复组（按内容哈希分组），供书架「找出重复」清理入口使用
+    duplicates: () => request('/books/duplicates'),
     progress: (id, chapter, offset) => request(`/books/${id}/progress`, {
       method: 'PUT', body: JSON.stringify({ chapter, offset }),
     }),
