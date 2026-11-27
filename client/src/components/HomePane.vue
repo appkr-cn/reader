@@ -1070,6 +1070,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .info-track span { display: block; height: 100%; background: var(--app-accent-strong); transition: width 0.4s var(--app-ease); }
 
 .open-btn {
+  position: relative;
+  isolation: isolate;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -1083,6 +1085,36 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   cursor: pointer;
   transition: opacity 0.18s;
 }
+/* border-beam：一段荧光光弧沿按钮内缘循环流动。
+   颜色只用 02 色彩系统的 --app-accent*（荧光黄绿），光弧仅 1.5px、面积 < 5%，
+   遵循「荧光绿只做标记/激活线、不铺面、不用作正文」。切角由 .app-cut 的
+   clip-path 一并裁出；reduced-motion 下光束静止并淡出，回到普通主按钮。 */
+.open-btn::before {
+  content: "";
+  position: absolute;
+  inset: -100%;
+  z-index: 0;
+  background: conic-gradient(
+    from var(--app-beam-angle),
+    transparent 0deg,
+    transparent 246deg,
+    var(--app-accent-soft) 288deg,
+    var(--app-accent-strong) 322deg,
+    var(--app-accent) 348deg,
+    transparent 360deg
+  );
+  animation: app-beam-spin 3.6s linear infinite;
+  pointer-events: none;
+}
+.open-btn::after {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  z-index: 0;
+  background: var(--app-ink);
+  pointer-events: none;
+}
+.open-btn > span { position: relative; z-index: 1; }
 .open-btn:hover { opacity: 0.86; }
 .open-arrow { font-size: 14px; transition: transform 0.2s var(--app-ease); }
 .open-btn:hover .open-arrow { transform: translate(2px, -2px); }
@@ -1581,5 +1613,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 }
 @media (prefers-reduced-motion: reduce) {
   .search-panel, .me-panel { animation: none; }
+  /* 尊重减少动效：光束停止旋转并淡出，按钮回到普通墨底主按钮 */
+  .open-btn::before { animation: none; opacity: 0; }
 }
 </style>

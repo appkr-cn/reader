@@ -195,8 +195,17 @@
 | 图标按钮 | 28–32px 方形，1px 边，图标 1.5px 线宽 |
 | 文本按钮 | 无边框，`--app-muted`，悬停转墨色并出现 1px 下划线 |
 | 危险 | 仅文字转 `#b3261e`，不填充红色 |
+| 主按钮（开卷） | 墨黑底主按钮叠加 **border-beam**：1.5px 荧光光弧沿内缘循环，见 6.2 |
 
 所有按钮必须有 `:focus-visible` 绿色描边（`.app-focus` 或全局 button 规则）。
+
+**开卷按钮的 border-beam**：`.open-btn` 用 `position:relative; isolation:isolate`，
+`::before` 铺 `conic-gradient(from var(--app-beam-angle), …)`（角度由 `tokens.css`
+的 `@property --app-beam-angle` + `@keyframes app-beam-spin` 驱动，3.6s 匀速），
+`::after` 用 `inset:1.5px` 墨底内衬遮住中间，只留 1.5px 光弧。颜色只用
+`--app-accent*` / `--app-accent-strong` / `--app-accent-soft`，荧光面积 < 5%，
+不做整块绿按钮、不写绿字。`prefers-reduced-motion` 下 `animation:none; opacity:0`，
+回到普通墨底主按钮。文字、切角、箭头位移、`focus-visible` 描边全部不变。
 
 ### 5.4 标签 / 状态
 
@@ -327,12 +336,15 @@
 | 卡片抬起、按钮位移 | 220ms `--app-ease` |
 | 首页区块入场 | 550ms `--app-ease-out`，逐块延迟 60–80ms |
 | 横排书脊 hover 抬起 | 240ms `--app-ease-out`，只对该书 `translateY(-20%)`；指针移开立即归位，不改宽高 |
+| 开卷按钮 border-beam | 3.6s linear infinite，1.5px 内缘光弧循环，见 6.2 |
+| 书架 marquee 循环 | `max(24s, 本数 × 2.4s)` linear infinite，仅书多溢出且陈列态时，见 6.3 / 07 |
 | 当前书切换滚动 | `scrollTo()` smooth 把 `.shelf-viewport` 滚到当前书居中；只在 `activeIndex` 变化时触发 |
 | 弹层 | 280ms `--app-ease-out` |
 | 翻页（阅读器） | 分页算法不改；只重置滚动位置回页首，见 08.2 |
 
 - 只动 `transform / opacity / color / border-color`，不动宽高引发重排。
 - 尊重 `prefers-reduced-motion`，关闭入场与位移动画。
+- 无限位移动画（marquee）只在陈列态运行，任何交互立即暂停；自动化控制下关闭，见 6.3。
 
 ### 6.1 招牌效果清单
 
@@ -346,6 +358,46 @@
 6. **切角按钮**：`clip-path` 右上 10px 切角，替代圆角。
 7. **书封编号**：`NO.001` 等宽小字，随轮播同步。
 8. **到底标记**：`已经到底了` + 两侧渐隐横线。
+9. **开卷按钮 border-beam**：1.5px 荧光光弧沿内缘循环，颜色只取 `--app-accent*`（见 6.2）。
+10. **书架 marquee**：书多溢出且陈列态时整排无缝循环，交互即暂停回退 V5（见 6.3）。
+
+### 6.2 border-beam（开卷按钮）
+
+`tokens.css` 注册 `@property --app-beam-angle`（`syntax: "<angle>"`、`initial-value: 0deg`、
+`inherits: false`）与 `@keyframes app-beam-spin { to { --app-beam-angle: 360deg; } }`，
+让 `conic-gradient` 的角度能逐帧平滑旋转。`HomePane.vue` 的 `.open-btn`：
+
+- `::before` 铺 `conic-gradient(from var(--app-beam-angle), transparent 0deg … 
+  var(--app-accent-soft) 288deg / var(--app-accent-strong) 322deg / var(--app-accent) 348deg
+  … transparent 360deg)`，3.6s linear infinite；
+- `::after` 用 `inset: 1.5px` + `--app-ink` 内衬遮住中间，只留 1.5px 光弧；
+- `> span` 抬到 `z-index:1`，保证「开始 / 继续阅读」文字始终在光束之上。
+
+荧光面积 < 5%，不做整块绿按钮、不写绿字；按钮文案、切角、箭头位移、
+`focus-visible` 描边与开卷行为全部不变。`prefers-reduced-motion` 下
+`animation:none; opacity:0`，回到普通墨底主按钮。
+
+### 6.3 书架 marquee（陈列态循环）
+
+`.shelf-viewport` 内新增 `.shelf-track`，装两份等宽行：真实 `.shelf-row` +
+纯视觉 `.shelf-row--ghost`，行尾各补一个 `--shelf-gap` 让接缝间距一致；
+`@keyframes shelf-marquee` 用 `translateX(-50%)` 正好平移一整行，无缝接回第一本。
+动画只挂在 track 上，书本自身的 `translateY(-20%)` hover 抬起互不干扰。
+
+- ghost 用独立 `.shelf-ghost` class，**不进 `.shelf-book` 计数**；
+  `aria-hidden="true"` + `inert` + `pointer-events:none`，不进 a11y 树、不可点。
+  书脊材质选择器（`.stone .spine` / `.ink .spine`）必须写成
+  `:is(.shelf-book, .shelf-ghost).xxx .spine`，否则循环接缝会露出底色色差。
+- 启用条件缺一不可：`overflowing && !reducedMotion && !navigator.webdriver
+  && activeIndex == null && !hovering && !focusWithin`。任意 hover / focus /
+  点击选中当前书立即移除 `.is-marquee`，transform 归零，回退到 V5 静态几何、
+  首尾可达与 `scrollToIndex()` 联动。
+- 溢出由 `ResizeObserver` + `window.resize` 实测 `row.scrollWidth > vp.clientWidth + 2`；
+  减少动效由 `matchMedia('(prefers-reduced-motion: reduce)')` 监听。
+  循环时长 `max(24s, 本数 × 2.4s)`，书越多越慢。书少不溢出时保持 V5 居中陈列。
+- `navigator.webdriver === true`（Playwright / CDP）时关闭这段装饰性无限动画：
+  否则书脊持续位移，自动化 `hover()` / `click()` 等不到元素 stable，回归会卡死。
+  真实浏览器该值为 `false`，用户看到的循环不受影响。专项回归 `tests/motion-effects.mjs`。
 
 ---
 
@@ -425,6 +477,17 @@ NO.001
 `:focus-visible` **只描边不抬书**——键盘焦点书若也抬起，会和鼠标悬停的那本同时浮起。
 JS 只保留点击 `emit('select', i)` 与横向拖动 > 40px `emit('step', ±1)`；
 点击不进入阅读，开卷唯一入口是下方按钮。
+
+**hover lift 增强**：几何仍是 `translateY(-20%)`，只叠视觉层——
+`--app-accent-line` 荧光描边、`--app-accent` 顶部高光、加权投影、书脊
+`border-color` 转 `--app-accent-strong` 并 `brightness(1.06)` 提亮、编号提亮。
+荧光只做状态标记，不铺面；`focus-visible` 仍只描边不抬书。
+
+**marquee 循环**：书多溢出且处于陈列态（`activeIndex == null`）、指针 / 焦点都不在
+书架上、非 `prefers-reduced-motion`、非自动化控制时，`.shelf-track` 带着
+「真实行 + ghost 行」无缝循环（见 6.3）。指针进入书架 / 键盘聚焦 / 点击选中当前书
+任一发生即暂停并回退到上面的 V5 静态几何与联动；书少不溢出时保持居中陈列、
+不循环。
 
 **当前书联动**：`BookShelf3D` 收 `activeIndex` prop，对应书加唯一 `.current`
 （荧光顶条 + 描边 + 编号提亮，**不抬起**）与 `aria-selected="true"`，listbox 配
@@ -558,9 +621,9 @@ JS 只保留点击 `emit('select', i)` 与横向拖动 > 40px `emit('step', ±1)
 
 | 文件 | 职责 |
 | --- | --- |
-| `client/src/styles/tokens.css` | 全部 `--app-*` 令牌与通用类（`.app-label` / `.app-dots` / `.app-cut` / `.app-corners` / `.app-grid-bg`） |
-| `client/src/components/HomePane.vue` | 书架页：纯文本位置面包屑、目录头、宫格 / 横排书脊视图、信息区与当前书索引、底部 dock（宫格 / 书架 / 本地 / 我的）、搜索与概览浮层、顶部「编辑书目」入口、搜索结果行行内编辑、管理条「找出重复」 |
-| `client/src/components/BookShelf3D.vue` | 横排书脊书架（可横向滚动视口、等宽等高底部对齐、hover 抬起 20%、当前书标记与自动滚动、首屏无选中、拖动翻书） |
+| `client/src/styles/tokens.css` | 全部 `--app-*` 令牌与通用类（`.app-label` / `.app-dots` / `.app-cut` / `.app-corners` / `.app-grid-bg`）；`@property --app-beam-angle` 与 `@keyframes app-beam-spin` 驱动开卷按钮 border-beam |
+| `client/src/components/HomePane.vue` | 书架页：纯文本位置面包屑、目录头、宫格 / 横排书脊视图、信息区与当前书索引、底部 dock（宫格 / 书架 / 本地 / 我的）、搜索与概览浮层、顶部「编辑书目」入口、搜索结果行行内编辑、管理条「找出重复」；「开始 / 继续阅读」`.open-btn` 的 border-beam（conic-gradient + 1.5px 内衬遮罩，reduced-motion 关闭） |
+| `client/src/components/BookShelf3D.vue` | 横排书脊书架（可横向滚动视口、等宽等高底部对齐、hover 抬起 20%、当前书标记与自动滚动、首屏无选中、拖动翻书）；hover lift 荧光描边增强；`.shelf-track` 双行 marquee 循环（ghost 副本、溢出 / 减少动效 / 自动化检测、交互暂停回退 V5） |
 | `client/src/components/BookCoverGrid.vue` | 书封网格视图（悬停浮出阅读入口） |
 | `client/src/components/SideNav.vue` | 侧栏：发现入口、编号分类、折叠图标态、分类操作条（重命名 / 删除 / 排序）、「导航管理」入口、Teleport 浮层 |
 | `client/src/components/NavManager.vue` | 导航分类集中管理浮层：重命名 / 删除 / 上下移 / 新增、每类书数、默认分类保护、Teleport 到 body |

@@ -203,6 +203,17 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+/* 边框光束：注册角度变量，让 conic-gradient 能逐帧平滑旋转（Chromium / Edge）。
+   颜色仍全部来自 02 色彩系统的 --app-accent*，光束只占 1.5px 内缘、面积 < 5%。 */
+@property --app-beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes app-beam-spin {
+  to { --app-beam-angle: 360deg; }
+}
+
 /* 入场揭示 */
 @keyframes app-reveal {
   from { opacity: 0; transform: translateY(10px); }

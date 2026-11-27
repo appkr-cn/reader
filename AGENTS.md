@@ -109,6 +109,13 @@
   **禁止**再给 row 写 `max-width` 限宽或让 `.shelf` 用 `overflow:hidden` 硬裁
   （18 本时曾左右各裁掉 2–5 本，首尾完全看不见且点不到）；`.shelf` 保持
   `overflow: visible`，裁切只由 `.shelf-viewport` 的滚动容器负责。
+- **全套回归前置条件**：跑全套前先清空隔离库（对 `/api/books` 逐本 DELETE），
+  否则 `e2e.mjs` 的「空库空态」断言会等 `.empty-title` 超时；`formats.mjs` 靠
+  `READER_DATA_DIR` 定位 `cache/`，必须与隔离后端启动时一致（漏设会误查生产
+  `server/data/cache` 并留下测试残留目录）。隔离环境统一为
+  `READER_TEST_BASE=http://127.0.0.1:5175/`、`READER_TEST_API=http://127.0.0.1:3102/api`、
+  `READER_DATA_DIR=<隔离目录>/data`、`READER_DB_PATH=<隔离目录>/reader.db`。
+  `tests/motion-effects.mjs` 结束时会把隔离库恢复成 18 本，故**每次全套前都要清库**。
 - `tests/layout.mjs` / `tests/toc.mjs` 是**只读结构诊断脚本**（默认打生产 3001，
   可用 `READER_TEST_API` 指向隔离环境）。断言不得写死特定书名、特定 `rendition` 或
   固定章节数上界：PDF 一律 `fixed`、一源页一节可达数百节，目录分「文本章节 / 页面缩略图」
@@ -125,6 +132,30 @@
   `emit('step', ±1)`。点击不进入阅读，开书唯一入口是信息区「开始 / 继续阅读」按钮。
 - 书脊竖排书名常驻、宽度锁死，防止书名漂移。
   规矩见 `docs/design-system.md` 07 书架版面（V5 可滚动横排）。
+- **开卷按钮 border-beam**：`tokens.css` 用 `@property --app-beam-angle` +
+  `@keyframes app-beam-spin` 注册可逐帧动画的角度；`HomePane.vue` 的
+  `.open-btn::before` 是 `conic-gradient(from var(--app-beam-angle), …)`，
+  `::after` 用 `inset: 1.5px` 内衬遮罩只露出 1.5px 荧光光弧。颜色**只取**
+  `--app-accent*` / `--app-accent-strong` / `--app-accent-soft`，荧光面积 < 5%，
+  不得铺面或改按钮文字；`prefers-reduced-motion` 下 `animation:none; opacity:0`
+  回到普通墨底主按钮。按钮仍是「开始 / 继续阅读」唯一开卷入口，文案与点击不变。
+- **hover lift 增强**：保留 V5 的 `translateY(-20%)` 几何契约（不缩放、不改宽高、
+  `focus-visible` 仍只描边不抬书），只叠加 `--app-accent-line` 荧光描边、
+  `--app-accent` 顶部高光、加权投影与书脊 `brightness(1.06)` 提亮。
+- **书架 marquee 循环**：`.shelf-viewport` 内新增 `.shelf-track`，装「真实
+  `.shelf-row` + 纯视觉 `.shelf-row--ghost`」两份等宽行，`translateX(-50%)`
+  正好平移一整行做无缝循环。ghost 必须用独立 `.shelf-ghost` class（**不进
+  `.shelf-book` 计数**）、`aria-hidden="true"` + `inert` + `pointer-events:none`；
+  书脊材质选择器（`.stone .spine` / `.ink .spine`）**必须同时覆盖 `.shelf-ghost`**，
+  否则循环接缝会露出色差。启用条件缺一不可：`overflowing && !reducedMotion &&
+  !navigator.webdriver && activeIndex == null && !hovering && !focusWithin`；
+  任意 hover / focus / 选中当前书立即移除 `.is-marquee`，transform 归零，回退到
+  V5 静态几何、首尾可达与 `scrollToIndex()` 联动。书少不溢出时保持 V5 居中陈列。
+- **自动化控制下关闭无限位移动画**：`navigator.webdriver === true`（Playwright / CDP）
+  时不启用 marquee。否则书脊持续位移，Playwright 的 `hover()` / `click()` 永远
+  等不到元素 stable，全套回归会卡死；真实浏览器该值为 `false`，用户看到的循环不受影响。
+  新增专项 `tests/motion-effects.mjs` 用 `addInitScript` 把该值覆盖为 `false` 来
+  验证真实默认动效，**须纳入全套回归**。
 - 分类管理统一在左侧导航：分类行「⋯」展开行内操作条（重命名 / 删除 / 上移下移），
   默认分类「全部书籍」不可改名或删除；阅读页内容管理浮层只保留书籍操作，不要加回分类块。
 - **导航管理**：左下角「新建分类」旁另有「管理」入口 → `NavManager.vue`（`Teleport to body` +
