@@ -3,9 +3,8 @@
 // 想在顶部搜索按钮区域设置一个可操作能力。
 // 覆盖：顶部入口 / Teleport / 书单搜索 / 四字段编辑落库 / 书架信息区展示 /
 // 清空推荐语 / 搜索结果行行内编辑定位 / 多本连续编辑统一保存 / dirty 关闭确认。
-import { chromium } from 'playwright-core';
 
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+import { launch } from './_browser.mjs';
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
 }
@@ -72,7 +71,7 @@ async function main() {
     (await bookByTitle('可编辑的甲'))?.recommendation === '原来的推荐语甲'
     && (await bookByTitle('可编辑的甲'))?.categoryId === cat.id);
 
-  const browser = await chromium.launch({ executablePath: EDGE, headless: true });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));

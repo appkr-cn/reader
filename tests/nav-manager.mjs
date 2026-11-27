@@ -1,11 +1,10 @@
 // 专项回归：左下角「新建分类」旁的「导航管理」浮层
 // 需求原文：可以管理已有的导航分类（重命名 / 删除 / 上下移 / 新增 / 书数）。
 // 约束：默认分类「全部书籍」不可改动；浮层 Teleport 到 body，折叠态也不被裁剪。
-import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+import { launch } from './_browser.mjs';
 // 本脚本会清空书库与测试分类，强制要求显式指定隔离测试环境，禁止默认指向生产
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
@@ -57,7 +56,7 @@ async function main() {
     if (!r.ok) throw new Error(`造样本失败：${r.status}`);
   }
 
-  const browser = await chromium.launch({ executablePath: EDGE, headless: true });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));

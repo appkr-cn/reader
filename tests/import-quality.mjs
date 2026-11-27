@@ -1,8 +1,7 @@
-import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+import { launch } from './_browser.mjs';
 // 本脚本会清空书库，强制要求显式指定隔离测试环境，禁止默认指向生产
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
@@ -27,7 +26,7 @@ async function main() {
   const before = await (await fetch(`${API}/books`)).json();
   for (const b of before) await fetch(`${API}/books/${b.id}`, { method: 'DELETE' });
 
-  const browser = await chromium.launch({ executablePath: EDGE, headless: true });
+  const browser = await launch();
   const page = await browser.newPage();
   await page.goto(BASE, { waitUntil: 'networkidle' });
   // 导入完成后原地刷新书库、留在当前页（不再整页 reload）；需要宫格封面断言时显式切过去

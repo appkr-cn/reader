@@ -1,7 +1,6 @@
 // 书架流程回归：默认发现版面 / 图标跳转 / 点封面阅读 / 返回主页 / 3D 交互 / 搜索 / 概览
-import { chromium } from 'playwright-core';
 
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+import { launch } from './_browser.mjs';
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
 }
@@ -31,7 +30,7 @@ async function ensureBooks() {
 
 async function main() {
   await ensureBooks();
-  const browser = await chromium.launch({ executablePath: EDGE, headless: true });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));

@@ -1,11 +1,10 @@
 // 专项回归：批量导入「整理台」+ 推荐语落库与书架展示
 // 需求原文：右上角导入改为多选；选中后先逐本整理（书名精简 / 作者 / 归属导航 /
 // 推荐语），确认后才解析入库；推荐语展示在书架模式选中书的信息区书名之后。
-import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+import { launch } from './_browser.mjs';
 // 本脚本会清空书库，强制要求显式指定隔离测试环境，禁止默认指向生产
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
@@ -43,7 +42,7 @@ async function main() {
     if (c.name === CAT) await fetch(`${API}/categories/${c.id}`, { method: 'DELETE' });
   }
 
-  const browser = await chromium.launch({ executablePath: EDGE, headless: true });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));

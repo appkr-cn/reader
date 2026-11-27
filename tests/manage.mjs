@@ -1,7 +1,6 @@
 // 书架批量管理回归：管理态 / 多选 / 全选 / 移动分类 / 删除确认 / 退出
-import { chromium } from 'playwright-core';
 
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+import { launch } from './_browser.mjs';
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
 }
@@ -37,7 +36,7 @@ async function main() {
   const target = (await cats()).find(c => c.name === '技术阅读');
   if (!target) throw new Error('缺少「技术阅读」分类');
 
-  const browser = await chromium.launch({ executablePath: EDGE, headless: true });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));

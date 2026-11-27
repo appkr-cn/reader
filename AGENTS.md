@@ -119,6 +119,10 @@
   `READER_TEST_BASE=http://127.0.0.1:5175/`、`READER_TEST_API=http://127.0.0.1:3102/api`、
   `READER_DATA_DIR=<隔离目录>/data`、`READER_DB_PATH=<隔离目录>/reader.db`。
   `tests/motion-effects.mjs` 结束时会把隔离库恢复成 18 本，故**每次全套前都要清库**。
+- **回归脚本统一用 `tests/_browser.mjs` 启动浏览器**：不要在各脚本里写死
+  `executablePath`（曾硬编码 15 处本机 Edge 路径，别人机器直接跑不起来）。
+  该模块按 `READER_BROWSER` → 各平台 Chrome / Edge 常见路径 → Playwright `channel`
+  的顺序探测；新脚本一律 `import { launch } from './_browser.mjs'` 后 `await launch()`。
 - `tests/layout.mjs` / `tests/toc.mjs` 是**只读结构诊断脚本**（默认打生产 3001，
   可用 `READER_TEST_API` 指向隔离环境）。断言不得写死特定书名、特定 `rendition` 或
   固定章节数上界：PDF 一律 `fixed`、一源页一节可达数百节，目录分「文本章节 / 页面缩略图」
@@ -234,7 +238,8 @@
   `--app-*` 令牌（`client/src/styles/tokens.css`），荧光绿仅作编号/状态/激活标记；
   阅读器四模式（分页 / 滚动 / 双页 / 图片型 PDF）与四套阅读主题是受保护区，不套用。
 - 代码复用优先：内容不同靠数据/props 驱动，禁止因内容差异复制组件。
-- 版本号以根 `package.json` 为单一数据源：当前 `1.1.0-beta.3`（Beta 阶段）。
+- 版本号以根 `package.json` 为单一数据源：当前 `1.1.0-beta.4`（Beta 阶段）。
   `client/vite.config.js` 用 `define` 注入 `__APP_VERSION__` / `__APP_STAGE__` 供侧栏徽标显示；
-  发版时同步 `client/package.json` 与 `server/package.json`，并打 `v<version>` 附注标签。
+  发版时同步 `client/package.json`、`server/package.json`、三个 `package-lock.json`
+  （顶层与 `packages[""]` 各一处）、本行版本、`README.md` 徽标，并打 `v<version>` 附注标签。
 - 项目根目录：`D:/Projects/reader/`。

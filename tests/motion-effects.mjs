@@ -12,9 +12,8 @@
 //   4. border-beam 颜色只取 --app-accent*，光弧 1.5px、reduced-motion 下静止淡出。
 //
 // 本脚本会清空并重建书库，强制要求显式指定隔离测试环境，禁止默认指向生产。
-import { chromium } from 'playwright-core';
 
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+import { launch } from './_browser.mjs';
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
 }
@@ -65,7 +64,7 @@ async function main() {
   const seeded = await (await fetch(`${API}/books`)).json();
   check('A1 造样本书数量正确（真实溢出规模）', seeded.length === N, String(seeded.length));
 
-  const browser = await chromium.launch({ executablePath: EDGE, headless: true });
+  const browser = await launch();
   const errors = [];
   const attach = (p) => {
     p.on('pageerror', e => errors.push(e.message));

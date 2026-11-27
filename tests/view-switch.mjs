@@ -7,9 +7,8 @@
 // 导航归属由 store.homeNav 独立表达：true = 发现主页（#0 发现），false = 某个分类页。
 // 版式切换只保留底部 dock 一处，按钮名「宫格 / 书架」（书架 = 横排书脊陈列），
 // 不再与左侧导航撞名；面包屑在所有导航页都只是纯文本位置标签，不可点、不回主页。
-import { chromium } from 'playwright-core';
 
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+import { launch } from './_browser.mjs';
 // 本脚本会清空书库，强制要求显式指定隔离测试环境，禁止默认指向生产
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
@@ -70,7 +69,7 @@ async function main() {
   const seeded = await getJSON(`${API}/books`);
   check('造样本书数量正确', seeded.length === ALL_COUNT, String(seeded.length));
 
-  const browser = await chromium.launch({ executablePath: EDGE, headless: true });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));

@@ -1,8 +1,7 @@
 // V2 端到端：PDF 固定版式 + 书签大纲 + 中文 CMap 资源，以及新的正文文字搭配
 import fs from 'node:fs';
-import { chromium } from 'playwright-core';
 
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+import { launch } from './_browser.mjs';
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
 }
@@ -44,7 +43,7 @@ async function main() {
   const cn = await upload('pdf', fs.readFileSync(CN_CMAP_PDF), '中国历代诗词 330 首.pdf');
   check('中文 CMap PDF 样本导入成功', cn.res.status === 201, JSON.stringify(cn.data));
 
-  const browser = await chromium.launch({ executablePath: EDGE, headless: true });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   const assetReqs = [];

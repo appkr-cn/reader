@@ -1,11 +1,10 @@
 // 专项回归：导入后留在当前导航页 + 面包屑在所有导航页都只是纯文本位置标签
 // 对应反馈：「在指定导航页内，导入文件后跳到主页了，我想它留在当前页」
 //           「面包屑-发现也改为纯文本不触发点击回到主页的设计」
-import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+import { launch } from './_browser.mjs';
 // 本脚本会清空书库，强制要求显式指定隔离测试环境，禁止默认指向生产
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
@@ -46,7 +45,7 @@ async function main() {
     if (!r.ok) throw new Error(`造样本失败：${r.status}`);
   }
 
-  const browser = await chromium.launch({ executablePath: EDGE, headless: true });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));

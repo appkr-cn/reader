@@ -11,9 +11,8 @@
 //   3. 交互（点击书脊 / 箭头 / 方向键 / 拖动）后，当前书出现唯一 .current 标记与
 //      aria-selected=true，与下方信息区书名一致，并自动滚入可视区。
 //   4. 只有 :hover 抬起该书 20%，移开归位；焦点态 / 当前书标记都不抬书。
-import { chromium } from 'playwright-core';
 
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+import { launch } from './_browser.mjs';
 // 本脚本会清空书库，强制要求显式指定隔离测试环境，禁止默认指向生产
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
@@ -55,7 +54,7 @@ async function main() {
   const seeded = await (await fetch(`${API}/books`)).json();
   check('A1 造样本书数量正确（真实溢出规模）', seeded.length === N, String(seeded.length));
 
-  const browser = await chromium.launch({ executablePath: EDGE, headless: true });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -148,7 +147,7 @@ async function main() {
   check('A12 书脊宽度沿用上一版令牌',
     a.cardToken === 'clamp(44px,4.8vw,66px)' && a.hToken === '240px',
     `${a.cardToken} / ${a.hToken}`);
-  await page.screenshot({ path: 'C:/Users/Administrator/AppData/Local/Temp/reader-shelf-lift.png' });
+  await page.screenshot({ path: 'tests/_shot-shelf-lift.png' });
 
   // ---------- B. 溢出可达：滚动视口 + 首尾都能看到 ----------
   check('B1 横向滚动视口存在且两端渐隐',
