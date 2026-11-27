@@ -180,103 +180,107 @@ async function onImport(file) {
       <HomePane v-if="store.libraryActive" @import="onImport" @home="store.goLibrary('grid')" />
 
       <section v-else class="reader" :class="{ 'chrome-hidden': chromeDim }">
-        <header class="topbar">
-          <button class="tb icon back" title="返回书架" aria-label="返回书架" @click="store.goLibrary('grid')">
-            <svg class="iso" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M19 12H6M12 6l-6 6 6 6" />
-            </svg>
-          </button>
-          <span class="sep" aria-hidden="true" />
-          <button class="tb icon toc-btn" :class="{ on: tocOpen }" title="目录" aria-label="目录" @click="toggleToc">
-            <svg class="iso" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 7h16M4 12h16M4 17h16" />
-            </svg>
-            <span class="toc-txt">目录</span>
-          </button>
-          <div class="book-name" :title="book?.title">{{ book?.title }}</div>
-          <span class="spacer" />
-          <div v-if="!isImage" class="seg">
-            <button :class="{ on: flow === 'paginated' }" @click="setFlow('paginated')">分页</button>
-            <button :class="{ on: flow === 'scrolled' }" @click="setFlow('scrolled')">滚动</button>
-            <button :class="{ on: doublePage }" :disabled="flow !== 'paginated'" @click="toggleDouble">双页</button>
-          </div>
-          <span class="sep" />
-          <button class="tb icon" title="字体与版式" @click="openLayout">Aa</button>
-          <button class="tb icon" title="内容管理" @click="openManage">⚙</button>
-        </header>
+        <TocSidebar
+          v-if="tocOpen"
+          :toc="book?.toc || []"
+          :active-index="store.currentChapter"
+          :mode="isImage ? 'image' : 'text'"
+          :book-id="book?.id || ''"
+          :page-count="pdfPages || book?.pageCount || 0"
+          @select="store.gotoChapter"
+          @close="toggleToc"
+        />
 
-        <div class="reader-body">
-          <TocSidebar
-            v-if="tocOpen"
-            :toc="book?.toc || []"
-            :active-index="store.currentChapter"
-            :mode="isImage ? 'image' : 'text'"
-            :book-id="book?.id || ''"
-            :page-count="pdfPages || book?.pageCount || 0"
-            @select="store.gotoChapter"
-            @close="toggleToc"
-          />
-
-          <section class="stage" @click="onStageClick">
-            <div class="page-head">
-              <span>{{ book?.title }}</span>
-              <span>{{ store.chapterTitle }}</span>
+        <div class="reader-main">
+          <header class="topbar">
+            <button class="tb icon back" title="返回书架" aria-label="返回书架" @click="store.goLibrary('grid')">
+              <svg class="iso" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19 12H6M12 6l-6 6 6 6" />
+              </svg>
+            </button>
+            <span class="sep" aria-hidden="true" />
+            <button class="tb icon toc-btn" :class="{ on: tocOpen }" title="目录" aria-label="目录" @click="toggleToc">
+              <svg class="iso" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
+              <span class="toc-txt">目录</span>
+            </button>
+            <div class="book-name" :title="book?.title">{{ book?.title }}</div>
+            <span class="spacer" />
+            <div v-if="!isImage" class="seg">
+              <button :class="{ on: flow === 'paginated' }" @click="setFlow('paginated')">分页</button>
+              <button :class="{ on: flow === 'scrolled' }" @click="setFlow('scrolled')">滚动</button>
+              <button :class="{ on: doublePage }" :disabled="flow !== 'paginated'" @click="toggleDouble">双页</button>
             </div>
+            <span class="sep" />
+            <button class="tb icon" title="字体与版式" @click="openLayout">Aa</button>
+            <button class="tb icon" title="内容管理" @click="openManage">⚙</button>
+          </header>
 
-            <PdfPagePane
-              v-if="isImage"
-              :key="book?.id"
-              :book-id="book.id"
-              :page="store.currentChapter"
-              @page-count="pdfPages = $event"
-            />
-            <ReadingSurface
-              v-else
-              :section="store.chapter"
-              :title="store.chapterTitle"
-              :page="store.currentPage"
-              :flow="flow"
-              :double-page="doublePage"
-              :settings="store.settings"
-              @pages-change="store.setPageTotal"
-              @measured="onMeasured"
-            />
+          <section class="stage" :class="{ 'stage-image': isImage }" @click="onStageClick">
+            <!-- sheet：整幅书页。纸张铺满舞台，正文栏按 --measure 居中限宽，
+                 页眉页脚跟随正文栏宽，不再贴到窗口两端。 -->
+            <div class="sheet">
+              <div class="page-head">
+                <span>{{ book?.title }}</span>
+                <span>{{ store.chapterTitle }}</span>
+              </div>
 
-            <div class="page-foot">
-              <span>{{ footLeft }}</span>
-              <span>{{ footRight }}</span>
+              <PdfPagePane
+                v-if="isImage"
+                :key="book?.id"
+                :book-id="book.id"
+                :page="store.currentChapter"
+                @page-count="pdfPages = $event"
+              />
+              <ReadingSurface
+                v-else
+                :section="store.chapter"
+                :title="store.chapterTitle"
+                :page="store.currentPage"
+                :flow="flow"
+                :double-page="doublePage"
+                :settings="store.settings"
+                @pages-change="store.setPageTotal"
+                @measured="onMeasured"
+              />
+
+              <div class="page-foot">
+                <span>{{ footLeft }}</span>
+                <span>{{ footRight }}</span>
+              </div>
             </div>
           </section>
-        </div>
 
-        <footer class="bottombar">
-          <div class="progress-row">
-            <span class="lbl">全书</span>
-            <div class="progress-track">
-              <div class="progress-fill" :style="{ width: store.overallProgress + '%' }"></div>
-              <span v-for="p in ticks" :key="p" class="tick" :style="{ left: p + '%' }"></span>
+          <footer class="bottombar">
+            <div class="progress-row">
+              <span class="lbl">全书</span>
+              <div class="progress-track">
+                <div class="progress-fill" :style="{ width: store.overallProgress + '%' }"></div>
+                <span v-for="p in ticks" :key="p" class="tick" :style="{ left: p + '%' }"></span>
+              </div>
+              <span class="lbl value">{{ store.overallProgress }}%</span>
             </div>
-            <span class="lbl value">{{ store.overallProgress }}%</span>
-          </div>
-          <div class="nav-row">
-            <button class="nav-btn ghost" :disabled="store.currentChapter <= 0" @click="store.prevChapter">‹ 上一章</button>
-            <button
-              v-if="flow !== 'scrolled'"
-              class="nav-btn" :disabled="isImage ? store.currentChapter <= 0 : store.currentPage <= 0"
-              @click="pagePrev"
-            >‹ 上一页</button>
-            <span class="page-indicator">{{ pageLabel }}</span>
-            <button
-              v-if="flow !== 'scrolled'"
-              class="nav-btn"
-              :disabled="isImage
-                ? store.currentChapter >= (pdfPages || book?.pageCount || 1) - 1
-                : store.currentPage >= pageTotal - 1"
-              @click="pageNext"
-            >下一页 ›</button>
-            <button class="nav-btn ghost" :disabled="store.currentChapter >= chapterTotal - 1" @click="store.nextChapter">下一章 ›</button>
-          </div>
-        </footer>
+            <div class="nav-row">
+              <button class="nav-btn ghost" :disabled="store.currentChapter <= 0" @click="store.prevChapter">‹ 上一章</button>
+              <button
+                v-if="flow !== 'scrolled'"
+                class="nav-btn" :disabled="isImage ? store.currentChapter <= 0 : store.currentPage <= 0"
+                @click="pagePrev"
+              >‹ 上一页</button>
+              <span class="page-indicator">{{ pageLabel }}</span>
+              <button
+                v-if="flow !== 'scrolled'"
+                class="nav-btn"
+                :disabled="isImage
+                  ? store.currentChapter >= (pdfPages || book?.pageCount || 1) - 1
+                  : store.currentPage >= pageTotal - 1"
+                @click="pageNext"
+              >下一页 ›</button>
+              <button class="nav-btn ghost" :disabled="store.currentChapter >= chapterTotal - 1" @click="store.nextChapter">下一章 ›</button>
+            </div>
+          </footer>
+        </div>
       </section>
     </main>
 
@@ -355,11 +359,13 @@ async function onImport(file) {
 .layout { display: flex; height: 100vh; overflow: hidden; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
-.reader { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-page); position: relative; }
+.reader { flex: 1; min-height: 0; display: flex; background: var(--bg-page); position: relative; }
+/* 右侧阅读区：顶栏 / 正文 / 底栏三段式，目录作为独立整列占满高度 */
+.reader-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
-/* 顶栏 */
+/* 顶栏：独立横带，固定高度，只负责工具；高度让给中间的正文 */
 .topbar {
-  flex: 0 0 auto; height: 44px; display: flex; align-items: center; gap: 8px;
+  flex: 0 0 46px; height: 46px; display: flex; align-items: center; gap: 8px;
   padding: 0 14px; border-bottom: 1px solid var(--border); background-color: var(--bg-panel);
   transition: opacity 0.18s ease, background-color 0.18s ease, border-bottom-color 0.18s ease;
 }
@@ -398,23 +404,37 @@ async function onImport(file) {
 .seg button.on { background: var(--accent-soft); color: var(--accent); }
 .seg button:disabled { opacity: 0.35; cursor: default; }
 
-/* 主体 */
-.reader-body { flex: 1; min-height: 0; display: flex; }
-.stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* 舞台即书页：纸张整幅铺满，去掉卡片边与投影 */
+.stage {
+  flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  background: var(--bg-paper);
+}
+.sheet {
+  flex: 1; min-height: 0; width: 100%;
+  /* 栏宽 = 正文实际行宽，页边距在两侧另加，所以整页比栏宽多两个 pad-x */
+  max-width: calc(var(--measure, 720px) + var(--pad-x, 46px) * 2);
+  margin: 0 auto;
+  display: flex; flex-direction: column;
+}
+/* 图片型 PDF 是整幅原页，不做栏宽限制 */
+.stage-image .sheet { max-width: none; }
 .page-head, .page-foot {
-  flex: 0 0 auto; height: 26px; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 26px; font-size: 10.5px; color: var(--text-muted); letter-spacing: 0.4px;
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 var(--pad-x, 46px);
+  font-size: 10.5px; color: var(--text-muted); letter-spacing: 0.4px;
   transition: opacity 0.18s ease;
 }
-.page-head { padding-top: 6px; }
+.page-head { height: 40px; padding-top: 8px; }
+.page-foot { height: 34px; padding-bottom: 6px; }
+.stage-image .page-head, .stage-image .page-foot { padding: 0 26px; }
 .page-head span, .page-foot span {
   max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
-/* 底栏 */
+/* 底栏：固定 60px 横带，与顶栏一起把版面框住 */
 .bottombar {
-  flex: 0 0 auto; padding: 8px 20px 10px; background-color: var(--bg-panel);
-  border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px;
+  flex: 0 0 60px; height: 60px; padding: 7px 20px 8px; background-color: var(--bg-panel);
+  border-top: 1px solid var(--border); display: flex; flex-direction: column; justify-content: center; gap: 5px;
   transition: opacity 0.18s ease, background-color 0.18s ease, border-top-color 0.18s ease;
 }
 .progress-row { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text-muted); }
@@ -442,6 +462,9 @@ async function onImport(file) {
   opacity: 0; pointer-events: none;
   background-color: transparent; border-top-color: transparent;
 }
+/* 工具条淡出后不留一条「桌面」色带：让纸面延伸到窗口上下沿。
+   只改背景色，不改任何尺寸与占位。 */
+.chrome-hidden .reader-main { background: var(--bg-paper); }
 .chrome-hidden .page-head,
 .chrome-hidden .page-foot { opacity: 0; }
 
@@ -451,8 +474,8 @@ async function onImport(file) {
   background: var(--bg-paper); border: 1px solid var(--border); border-radius: 9px;
   box-shadow: 0 8px 28px var(--bg-paper-shadow);
 }
-.layout-pop { right: 56px; top: 52px; }
-.manage-pop { right: 16px; top: 52px; width: 360px; }
+.layout-pop { right: 56px; top: 54px; }
+.manage-pop { right: 16px; top: 54px; width: 360px; }
 .pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .pop-head strong { font-size: 13px; }
 .pop-head button { border: 0; background: transparent; color: var(--text-muted); font-size: 17px; cursor: pointer; }

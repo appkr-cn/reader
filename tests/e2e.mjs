@@ -81,19 +81,40 @@ async function main() {
   const sec404 = await fetch(`${API}/books/${bookId}/sections/999`);
   check('越界章节返回 404', sec404.status === 404, String(sec404.status));
 
-  // 新正文区：居中限宽纸张 + 页眉页脚 + 无摘要
-  const paper = await page.locator('.paper-root').evaluate(el => {
+  // 新正文区：整幅书页铺满舞台 + 正文栏居中限宽 + 页眉页脚跟随栏宽 + 无摘要
+  const sheet = await page.locator('.sheet').evaluate(el => {
     const r = el.getBoundingClientRect();
-    const parent = el.parentElement.getBoundingClientRect();
+    const stage = el.parentElement.getBoundingClientRect();
+    const paper = el.querySelector('.paper-root').getBoundingClientRect();
+    const view = el.querySelector('.page-viewport').getBoundingClientRect();
+    const ps = getComputedStyle(el.querySelector('.paper-root'));
+    const root = getComputedStyle(document.documentElement);
     return {
       w: Math.round(r.width),
-      maxW: parseFloat(getComputedStyle(el).maxWidth),
-      leftGap: Math.round(r.left - parent.left),
-      rightGap: Math.round(parent.right - r.right),
+      maxW: Math.round(parseFloat(getComputedStyle(el).maxWidth)),
+      leftGap: Math.round(r.left - stage.left),
+      rightGap: Math.round(stage.right - r.right),
+      paperW: Math.round(paper.width),
+      viewW: Math.round(view.width),
+      measure: parseFloat(root.getPropertyValue('--measure')),
+      padX: parseFloat(root.getPropertyValue('--pad-x')),
+      border: ps.borderTopWidth,
+      shadow: ps.boxShadow,
+      radius: ps.borderTopLeftRadius,
     };
   });
-  check('正文为居中限宽栏', Math.abs(paper.w - paper.maxW) <= 2 && Math.abs(paper.leftGap - paper.rightGap) <= 3,
-    JSON.stringify(paper));
+  check('书页为居中限宽整幅纸面', Math.abs(sheet.w - sheet.maxW) <= 2 && Math.abs(sheet.leftGap - sheet.rightGap) <= 3,
+    JSON.stringify(sheet));
+  check('纸张铺满整页不留卡片边', sheet.paperW === sheet.w && sheet.border === '0px' && sheet.shadow === 'none' && sheet.radius === '0px',
+    JSON.stringify(sheet));
+  check('正文栏宽等于栏宽设置', Math.abs(sheet.viewW - sheet.measure) <= 2, `${sheet.viewW} / ${sheet.measure}`);
+  const align = await page.evaluate(() => {
+    const head = document.querySelector('.page-head span').getBoundingClientRect();
+    const foot = document.querySelector('.page-foot span:last-child').getBoundingClientRect();
+    const view = document.querySelector('.page-viewport').getBoundingClientRect();
+    return { head: Math.round(head.left - view.left), foot: Math.round(view.right - foot.right) };
+  });
+  check('页眉页脚与正文栏左右对齐', Math.abs(align.head) <= 1 && Math.abs(align.foot) <= 1, JSON.stringify(align));
   check('页眉显示书名与章名', (await page.locator('.page-head').textContent()).includes('第一章'));
   check('页脚显示章节位置', (await page.locator('.page-foot').textContent()).includes('章'));
   check('摘要层已移除', await page.locator('.summary-head, .summary-body, .summary-pane').count() === 0);

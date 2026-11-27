@@ -166,13 +166,13 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .toc-sidebar {
-  width: 236px; flex: 0 0 236px; min-height: 0;
+  width: 256px; flex: 0 0 256px; min-height: 0;
   display: flex; flex-direction: column;
   background: var(--bg-panel); border-right: 1px solid var(--border);
 }
 .toc-head {
-  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
-  padding: 11px 12px; font-size: 11px; letter-spacing: 0.5px; color: var(--text-muted);
+  flex: 0 0 46px; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 14px; font-size: 11.5px; letter-spacing: 0.6px; color: var(--text-muted);
   border-bottom: 1px solid var(--border);
 }
 .toc-close {
@@ -180,17 +180,17 @@ onBeforeUnmount(() => {
   font-size: 15px; line-height: 1; cursor: pointer; padding: 0 4px;
 }
 .toc-close:hover { color: var(--accent); }
-.toc-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; }
+.toc-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
 .toc-item {
-  display: flex; align-items: baseline; gap: 7px; width: 100%;
+  display: flex; align-items: baseline; gap: 8px; width: 100%;
   border: 0; border-left: 2px solid transparent; background: transparent;
-  color: var(--text-muted); border-radius: 4px; padding: 6px 7px;
-  font-size: 12.5px; text-align: left; cursor: pointer; line-height: 1.5;
+  color: var(--text-muted); border-radius: 4px; padding: 7px 8px;
+  font-size: 13px; text-align: left; cursor: pointer; line-height: 1.45;
 }
 .toc-item:hover { background: var(--bg-paper-edge); color: var(--text-main); }
 .toc-item.active { background: var(--accent-soft); color: var(--accent); border-left-color: var(--accent); font-weight: 500; }
-.toc-item.sub { padding-left: 22px; font-size: 12px; }
-.toc-num { flex: 0 0 18px; font-size: 10.5px; opacity: 0.65; font-variant-numeric: tabular-nums; }
+.toc-item.sub { padding-left: 24px; font-size: 12.5px; }
+.toc-num { flex: 0 0 19px; font-size: 10.5px; opacity: 0.65; font-variant-numeric: tabular-nums; }
 .toc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toc-empty { padding: 18px 8px; font-size: 12px; color: var(--text-muted); text-align: center; }
 .toc-note {

@@ -105,13 +105,14 @@ defineExpose({ measure });
 .surface-scroll {
   flex: 1; min-height: 0; overflow: auto;
   display: flex; justify-content: center;
-  padding: 18px 22px 20px;
+  padding: 0;
 }
+/* 纸张由舞台整幅铺底，这里只负责正文栏：去掉卡片边、投影与圆角，
+   栏宽与左右留白交给父级 .sheet + --pad-x 控制 */
 .paper-root {
-  width: 100%; max-width: var(--measure, 720px);
-  background: var(--bg-paper); border: 1px solid var(--border); border-radius: 3px;
-  box-shadow: 0 6px 26px var(--bg-paper-shadow);
-  padding: 34px var(--pad-x, 46px);
+  width: 100%; max-width: none;
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  padding: 0 var(--pad-x, 46px);
 }
 /* 分页：纸张固定为可视高度，内部视口裁剪，列整体位移翻页 */
 .flow-paginated { overflow: hidden; }
@@ -123,6 +124,6 @@ defineExpose({ measure });
 }
 /* 滚动：纸张按内容撑开，交给外层滚动 */
 .flow-scrolled { overflow: auto; }
-.flow-scrolled .paper-root { height: auto; }
+.flow-scrolled .paper-root { height: auto; padding-bottom: 56px; }
 .scroll-body { height: auto; }
 </style>
