@@ -84,58 +84,61 @@ async function main() {
   await page.waitForSelector('.shelf-book', { timeout: 8000 });
   check('书架渲染', await page.locator('.shelf-book').count() >= 3);
   check('书架有一本选中', await page.locator('.shelf-book[aria-selected="true"]').count() === 1);
-  // 首屏不预览任何封面：没有鼠标交互时整排都是竖排书脊
-  check('首屏不展开封面', await page.locator('.shelf-book.active').count() === 0);
+  // 首屏只有选中书被拿起；没有鼠标交互时不会有指针态
+  check('首屏无指针态', await page.locator('.shelf-book.active').count() === 0);
   const spineWidths = await page.$$eval('.shelf-book', (els) => els.map((e) => e.getBoundingClientRect().width));
   check('首屏整排都是书脊宽', Math.max(...spineWidths) < Math.min(...spineWidths) * 1.6,
     spineWidths.map(Math.round).join(','));
 
-  // 手风琴：悬停才展开，同一时刻只有一本变宽，其余保持书脊宽度且互不重叠
+  // 纵深叠排：悬停即选中并向上拿起，其余书前后层压、层次保持不变
   const selectedTitle = (await page.locator('.info-title').textContent()).trim();
   await page.locator('.shelf-book').first().hover();
   await page.waitForTimeout(800);
-  check('悬停才展开封面', await page.locator('.shelf-book.active').count() === 1);
-  check('展开的正是悬停那本', (await page.locator('.shelf-book.active .cover-title').textContent()).trim()
+  check('悬停即出现指针态', await page.locator('.shelf-book.active').count() === 1);
+  check('拿起的正是悬停那本', (await page.locator('.shelf-book.selected .cover-title').textContent()).trim()
     === selectedTitle, selectedTitle);
 
   const shelfWidths = await page.$$eval('.shelf-book', (els) => els.map((e) => e.getBoundingClientRect().width));
-  const wideOnes = shelfWidths.filter((w) => w > Math.min(...shelfWidths) * 1.8);
-  check('同一时刻只有一本展开', wideOnes.length === 1, shelfWidths.map(Math.round).join(','));
-  check('展开位明显宽于书脊', Math.max(...shelfWidths) > Math.min(...shelfWidths) * 2.5,
+  check('拿起不改变书宽（不放大）', Math.max(...shelfWidths) - Math.min(...shelfWidths) < 16,
     shelfWidths.map(Math.round).join(','));
+  const lifted = await page.locator('.shelf-book.selected').evaluate((e) => getComputedStyle(e).transform);
+  check('选中书只做向上位移', /matrix\(1, 0, 0, 1, 0, -/.test(lifted), lifted);
   const boxes = await page.$$eval('.shelf-book', (els) => els.map((e) => e.getBoundingClientRect().x));
-  check('书与书不重叠', boxes.every((x, i) => i === 0 || x > boxes[i - 1]));
+  check('书按顺序前后叠压（x 递增）', boxes.every((x, i) => i === 0 || x > boxes[i - 1]));
 
-  // 指针离开书架 → 整排立刻收回成书脊，不保留最后悬停那本的封面
+  // 指针离开书架 → 指针态收起，但选中的那本仍保持向上拿起（信息区不丢）
   await page.mouse.move(4, 4);
   await page.waitForTimeout(850);
   const restWidths = await page.$$eval('.shelf-book', (els) => els.map((e) => e.getBoundingClientRect().width));
-  check('指针移开后不再展开封面', await page.locator('.shelf-book.active').count() === 0);
-  check('指针移开后整排都是书脊宽', Math.max(...restWidths) < Math.min(...restWidths) * 1.6,
+  check('指针移开后指针态收起', await page.locator('.shelf-book.active').count() === 0);
+  check('指针移开后书宽不变', Math.max(...restWidths) < Math.min(...restWidths) * 1.6,
     restWidths.map(Math.round).join(','));
+  check('指针移开后选中书仍保持拿起', await page.locator('.shelf-book.selected').count() === 1);
 
-  // 封面文字版面固定：书脊态的书也按最终封面宽度排版，展开只是被揭开，不重排
+  // 书名牌版面固定：所有书按同一宽度排版，切换选中只是显影，不重排
+  // 用 layout 尺寸（getComputedStyle），不受书脊 rotateY 透视投影影响
   const titleLayout = await page.$$eval('.shelf-book .cover-title', (els) => els.map((e) => {
     const cs = getComputedStyle(e);
-    return [Math.round(e.getBoundingClientRect().width),
-      Math.round(e.getBoundingClientRect().height / parseFloat(cs.lineHeight))];
+    return [Math.round(parseFloat(cs.width)),
+      Math.round(parseFloat(cs.height) / parseFloat(cs.lineHeight))];
   }));
   const faceWidths = [...new Set(titleLayout.map((t) => t[0]))];
-  check('封面文字宽度不随书宽变化', faceWidths.length === 1, faceWidths.join(','));
+  check('书名牌宽度不随书宽变化', faceWidths.length === 1, faceWidths.join(','));
 
   await page.locator('.shelf-book').nth(2).hover();
   await page.waitForTimeout(140);
   const mid = await page.locator('.shelf-book').nth(2).evaluate((b) => {
     const t = b.querySelector('.cover-title');
-    return { title: Math.round(t.getBoundingClientRect().width), slot: Math.round(b.getBoundingClientRect().width) };
+    return { title: Math.round(parseFloat(getComputedStyle(t).width)), slot: Math.round(b.getBoundingClientRect().width) };
   });
-  check('展开途中书名不重排', mid.title === faceWidths[0], `标题 ${mid.title} / 槽位 ${mid.slot}`);
+  check('切换途中书名不重排', mid.title === faceWidths[0], `标题 ${mid.title} / 槽位 ${mid.slot}`);
   await page.waitForTimeout(600);
   const after = await page.locator('.shelf-book').nth(2).evaluate((b) => {
     const t = b.querySelector('.cover-title');
-    return { title: Math.round(t.getBoundingClientRect().width), lines: Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)) };
+    const cs = getComputedStyle(t);
+    return { title: Math.round(parseFloat(cs.width)), lines: Math.round(parseFloat(cs.height) / parseFloat(cs.lineHeight)) };
   });
-  check('展开完成后书名版面一致', after.title === faceWidths[0] && after.lines === titleLayout[2][1],
+  check('切换完成后书名版面一致', after.title === faceWidths[0] && after.lines === titleLayout[2][1],
     `标题 ${after.title} 行数 ${after.lines}`);
 
   // 点击书架只换选中，不进入阅读
@@ -151,7 +154,7 @@ async function main() {
   // 点击后移开指针：封面收起，但选中（信息区 / 开卷按钮目标）不变
   await page.mouse.move(4, 4);
   await page.waitForTimeout(850);
-  check('移开指针后封面收起', await page.locator('.shelf-book.active').count() === 0);
+  check('移开指针后指针态收起', await page.locator('.shelf-book.active').count() === 0);
   check('移开指针后选中不丢', (await page.locator('.info-title').textContent()).trim() === pickedTitle);
 
   const counterBefore = (await page.locator('.ctrl-count').textContent()).replace(/\s+/g, ' ');
@@ -180,7 +183,7 @@ async function main() {
   const titleAfterDrag = await page.locator('.info-title').textContent();
   check('拖动切换书籍', titleAfterDrag !== titleAfterKey, `${titleAfterKey} -> ${titleAfterDrag}`);
   check('拖动不会误开书籍', await page.locator('.reader').count() === 0);
-  check('拖动后指针停留不误展开', await page.locator('.shelf-book.active').count() === 0);
+  check('拖动后指针停留不误拿起', await page.locator('.shelf-book.active').count() === 0);
 
   // 回车不开卷：阅读只由下方按钮触发
   await page.evaluate(() => document.activeElement?.blur());
