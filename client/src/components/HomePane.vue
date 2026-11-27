@@ -345,9 +345,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           />
 
           <template v-else>
+            <!-- 书脊只做陈列：默认不选中任何书，hover 抬起由组件内 CSS 驱动；
+                 index 只服务下方信息区 / 轮播 / 开卷，不再传给书脊当选中态 -->
             <BookShelf3D
               :books="books"
-              :index="index"
               @select="select"
               @step="step"
             />

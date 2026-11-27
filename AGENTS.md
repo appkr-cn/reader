@@ -86,22 +86,19 @@
 - 新增阅读形态要同时改三处：`rendition`（服务端归一）、`store.rendition` getter、
   `ReaderView` 的渲染分支与底栏页码文案。
 - 新增/修改格式解析，必须补 `tests/make-samples.mjs` 的样本与 `tests/documents.mjs` 的断言。
-- 「发现」页书架是**纵深叠排 + 向上拿起**（V3 精简版，取代旧手风琴）：书一张压一张往里叠
-  （负 margin 叠压 + `z-index` 递增 + `rotateY(-7deg)` 透视 + 越往里越暗），静止时也有前后层次；
-  **书脊宽度沿用上一版 `--card: clamp(44px, 4.8vw, 66px)`**，叠压量 `--overlap` 按同比例收窄，
-  避免窄书脊被压得看不见；
-  **选中的那本（index 驱动，持续保持）只在原位向上 `translateY(-46px)` 并转正，
-  不放大、不前推、不改宽度**；紧邻的下一本 `margin-left` 改为 `--pick-gap`
-  （`clamp(22px, 2.4vw, 34px)`）只留一点净间距，其余书的层次保持不变；
-  **右侧文字名牌（`.lift` / `.cover-title`）已删除**——悬停时占幅过大、快速滑过来不及显影，
-  现在只保留向上效果。选中若是最后一本，用 `.shelf-row:has(.selected:last-child)`
-  加同样的 `padding-right` 补出尾部小间距。
-- 交互：`hovered`（组件内，只由指针 / 焦点 / 触屏驱动）只做轻微描边反馈；
-  「拿起」由父级 `index`（selected）驱动，指针移开不收回，信息区始终与 index 一致。
-  **悬停需驻留 120ms 才 `emit('select', i)`**，快速滑过书单不逐本切换；点击即时生效；
-  横向拖动 > 40px 换一本，拖动中不响应悬停；开书唯一入口是信息区「开始 / 继续阅读」按钮。
-- 书脊竖排书名常驻、宽度锁死，防止书名漂移；不要再引入右侧文字名牌。
-  规矩见 `docs/design-system.md` 07 书架版面（V3 精简版）。
+- 「发现」页书架是**横排底部对齐 + hover 抬起**（V4，取代 V3 纵深叠排）：
+  一行 flex `align-items: flex-end`，所有书等宽等高（`--card: clamp(44px, 4.8vw, 66px)`、
+  `--shelf-h: 240px`），间距 `--shelf-gap: 14px`（约一个字号）；
+  **不再叠压**：不要负 margin、`--zi` 递增、`rotateY` 透视、`--depth` 明暗递减或逐本随机高度，
+  也不要再引入右侧文字名牌（`.lift` / `.cover-title` 已删除）。
+- **默认不选中任何书**：书脊只做陈列，`.selected` / `aria-selected="true"` 都不出现；
+  `HomePane` 的 `index` 只服务下方信息区 / 轮播 / 开卷，不再传给 `BookShelf3D` 当选中态。
+- 交互：**鼠标 / 键盘 / 触屏抬起交给 CSS `:hover` / `:focus-visible` / `:active`**，
+  只对该书做 `translateY(-20%)`（自身高度的 20%），指针丢失立即归位；不缩放、不推进、不改宽高。
+  JS 只做两件事：点击书脊 → `emit('select', i)` 把信息区切到该本；横向拖动 > 40px →
+  `emit('step', ±1)`。点击不进入阅读，开书唯一入口是信息区「开始 / 继续阅读」按钮。
+- 书脊竖排书名常驻、宽度锁死，防止书名漂移。
+  规矩见 `docs/design-system.md` 07 书架版面（V4 横排）。
 - 分类管理统一在左侧导航：分类行「⋯」展开行内操作条（重命名 / 删除 / 上移下移），
   默认分类「全部书籍」不可改名或删除；阅读页内容管理浮层只保留书籍操作，不要加回分类块。
 - 导航折叠态（68px）禁止在 `.cat-list` 内做绝对定位浮层：提示必须 `Teleport to body` +

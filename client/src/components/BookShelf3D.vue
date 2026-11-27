@@ -1,9 +1,6 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
-
 const props = defineProps({
   books: { type: Array, required: true },
-  index: { type: Number, default: 0 },
 });
 const emit = defineEmits(['select', 'step']);
 
@@ -21,95 +18,19 @@ function pad(i) {
   return String(i + 1).padStart(3, '0');
 }
 
-/* 纵深叠排：越往右的书越「往里叠」——z 更高、压在前一本上、亮度略降。
-   --zi / --depth 交给 CSS 计算层次，避免为每本书写一套规则。 */
-function styleOf(book, i) {
-  const last = Math.max(1, props.books.length - 1);
-  return {
-    '--hh': `${240 + (hash(book.title) % 14)}px`,
-    '--bw': `${(hash(book.title) % 3) * 5}px`,
-    '--zi': String(i + 1),
-    '--depth': (i / last).toFixed(3),
-  };
-}
-
-const current = computed(() => props.books[props.index] || null);
-
-/* hovered 只表达「指针 / 焦点正停在哪本」，用于轻微描边与触屏、键盘反馈。
-   真正的「拿起」由父级 index（selected）驱动并持续保持：
-   选中哪本，哪本就向上浮起，其余层次不变。指针移开不会收回。 */
-const hovered = ref(null);
-const listKey = ref(props.books.map((b) => b.id).join('|'));
-
-/* 悬停驻留判定：指针在书上停够 120ms 才切换「拿起」，快速滑过书单不会
-   逐本触发切换；点击始终即时生效，不受驻留判定影响。 */
-const HOVER_INTENT_MS = 120;
-let hoverTimer = null;
-let pendingIndex = null;
-function clearHoverIntent() {
-  if (hoverTimer != null) { clearTimeout(hoverTimer); hoverTimer = null; }
-  pendingIndex = null;
-}
-
-watch(() => props.books.map((b) => b.id).join('|'), (key) => {
-  // 书单变了（切分类 / 刷新）先清掉指针态与待触发的驻留
-  if (key === listKey.value) return;
-  listKey.value = key;
-  hovered.value = null;
-  clearHoverIntent();
-});
-
 /* ------------------------------------------------------------ 交互
-   悬停（驻留 120ms）/ 点击 = 选中并拿起；横向拖动超过阈值翻一本，
-   拖动过程中不响应悬停。点击始终即时，不受驻留判定影响。 */
+   书脊只负责陈列：鼠标 / 键盘 / 触屏的「向上抬起」交给 CSS :hover / :focus-visible /
+   :active，指针离开即归位。JS 只处理两件事：点击把下方信息区切到这本（select）、
+   横向拖动超过阈值翻一本（step）；拖动结束吞掉误触发的 click。 */
 let downX = 0;
 let downY = 0;
 let pointerId = null;
 let dragging = false;
 let swallowClick = false;
-let ignoreEnter = false;
 
-function pick(i, e) {
+function pick(i) {
   if (swallowClick) return;
-  clearHoverIntent();
-  if (i !== props.index) emit('select', i);
-  // 触屏 / 键盘没有 hover：点中即给到指针态，直到点别处
-  if (e && e.pointerType === 'touch') hovered.value = i;
-}
-
-function onEnter(i, e) {
-  if (pointerId != null || dragging || ignoreEnter) return;
-  if (e.pointerType === 'touch') return;
-  hovered.value = i;              // 描边反馈即时
-  clearHoverIntent();
-  if (i === props.index) return;  // 已拿起，不必再排一次
-  pendingIndex = i;
-  hoverTimer = setTimeout(() => {
-    hoverTimer = null;
-    if (pendingIndex === i && hovered.value === i) emit('select', i);
-    pendingIndex = null;
-  }, HOVER_INTENT_MS);
-}
-function onLeaveBook(i) {
-  if (hovered.value === i) hovered.value = null;
-  if (pendingIndex === i) clearHoverIntent();
-}
-function onLeave() {
-  ignoreEnter = false;
-  hovered.value = null;
-  clearHoverIntent();
-}
-function onFocusIn(i) {
-  if (pointerId != null || dragging) return;
-  clearHoverIntent();
-  hovered.value = i;
-}
-function onFocusOut(i, e) {
-  if (hovered.value !== i) return;
-  // 焦点只是在书与书之间移动时交给 focusin 处理，别先收起再展开
-  const next = e.relatedTarget;
-  if (next && next.closest && next.closest('.shelf-book')) return;
-  hovered.value = null;
+  emit('select', i);
 }
 function onPointerDown(e) {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -122,11 +43,7 @@ function onPointerMove(e) {
   if (pointerId == null || e.pointerId !== pointerId || dragging) return;
   const dx = e.clientX - downX;
   const dy = e.clientY - downY;
-  if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
-    dragging = true;
-    hovered.value = null;
-    clearHoverIntent();
-  }
+  if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) dragging = true;
 }
 function onPointerUp(e) {
   if (pointerId == null) return;
@@ -134,8 +51,6 @@ function onPointerUp(e) {
   pointerId = null;
   if (dragging) {
     swallowClick = true;
-    ignoreEnter = true;
-    clearHoverIntent();
     setTimeout(() => { swallowClick = false; }, 160);
     if (Math.abs(dx) > 40) emit('step', dx > 0 ? -1 : 1);
   }
@@ -144,8 +59,6 @@ function onPointerUp(e) {
 function onPointerCancel() {
   pointerId = null;
   dragging = false;
-  hovered.value = null;
-  clearHoverIntent();
 }
 </script>
 
@@ -154,12 +67,11 @@ function onPointerCancel() {
     class="shelf"
     role="listbox"
     aria-roledescription="carousel"
-    :aria-label="current ? `书架，当前选中《${current.title}》` : '书架'"
+    :aria-label="`书架，共 ${books.length} 本`"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
     @pointercancel="onPointerCancel"
-    @pointerleave="onLeave"
   >
     <div class="shelf-grid" aria-hidden="true"></div>
 
@@ -168,19 +80,12 @@ function onPointerCancel() {
         v-for="(book, i) in books"
         :key="book.id"
         class="shelf-book"
-        :class="[kindOf(book), { active: hovered === i, selected: i === index }]"
-        :style="styleOf(book, i)"
+        :class="kindOf(book)"
         :title="book.title"
         role="option"
-        :aria-selected="i === index"
-        :aria-label="i === index
-          ? `${book.title}，第 ${i + 1} 本，共 ${books.length} 本，已向上拿起，用下方按钮开始阅读`
-          : `${book.title}，第 ${i + 1} 本，共 ${books.length} 本，悬停或点击选中并拿起`"
-        @pointerenter="onEnter(i, $event)"
-        @pointerleave="onLeaveBook(i)"
-        @focusin="onFocusIn(i)"
-        @focusout="onFocusOut(i, $event)"
-        @click="pick(i, $event)"
+        :aria-selected="false"
+        :aria-label="`${book.title}，第 ${i + 1} 本，共 ${books.length} 本，点击切换下方信息`"
+        @click="pick(i)"
       >
         <span class="spine">
           <span class="spine-no">NO.{{ pad(i) }}</span>
@@ -196,19 +101,16 @@ function onPointerCancel() {
 
 <style scoped>
 /* ---------------------------------------------------------------- 舞台
-   纵深叠排：书一张压一张往里叠，靠负 margin 叠压 + z-index + 轻微透视
-   形成前后层次；选中的那本不前进、不放大，只在原位向上「拿起」，
-   右侧由紧邻的一本让出一点净间距。不再放右侧文字名牌。 */
+   横排底部对齐：所有书等宽等高，底部贴齐架面，间距约一个字号。
+   不再叠压、不加透视、不做明暗层次；指针悬停时只把该书向上抬起 20%，
+   指针离开立刻归位。默认整齐陈列，没有任何书处于选中 / 拿起状态。 */
 .shelf {
   position: relative;
-  height: 372px;
+  height: 352px;
   padding: 20px 26px 46px;
-  /* 书脊宽度恢复上一版（V2）：clamp(44px, 4.8vw, 66px) */
   --card: clamp(44px, 4.8vw, 66px);
-  /* 叠压量按同比例收窄，避免窄书脊被压得只剩一条缝 */
-  --overlap: clamp(20px, 2vw, 30px);
-  /* 拿起的书与右邻只留一点净间距，不再为文字名牌腾出大块留白 */
-  --pick-gap: clamp(22px, 2.4vw, 34px);
+  --shelf-h: 240px;
+  --shelf-gap: 14px;              /* 约一个字号（界面正文 14px） */
   overflow: hidden;
   isolation: isolate;
   touch-action: pan-y;
@@ -227,90 +129,46 @@ function onPointerCancel() {
 .shelf-row {
   position: relative;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-end;           /* 底部对齐 */
   justify-content: center;
-  gap: 0;
+  gap: var(--shelf-gap);
   height: 100%;
   max-width: 1000px;
   margin: 0 auto;
   z-index: 1;
-  perspective: 1300px;
 }
-/* 选中的若是最后一本，右侧没有书可让位，用行内留白补出同样的小间距 */
-.shelf-row:has(.shelf-book.selected:last-child) { padding-right: var(--pick-gap); }
 
 /* ---------------------------------------------------------------- 单本书 */
 .shelf-book {
   position: relative;
-  flex: 0 1 calc(var(--card) + var(--bw, 0px));
-  min-width: 26px;
-  height: var(--hh, 246px);
-  margin-left: calc(-1 * var(--overlap));
+  flex: 0 0 var(--card);
+  height: var(--shelf-h);
   padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
-  overflow: visible;            /* 抬升阴影要能伸出书外 */
-  z-index: var(--zi, 1);
-  transform: rotateY(-7deg);
-  transform-origin: left center;
-  box-shadow: -14px 2px 22px -16px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 10px 18px -14px rgba(0, 0, 0, 0.6);
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   transition:
-    transform 0.52s var(--app-ease-out),
-    margin-left 0.52s var(--app-ease-out),
-    box-shadow 0.42s var(--app-ease-out);
+    transform 0.24s var(--app-ease-out),
+    box-shadow 0.24s var(--app-ease-out);
 }
-.shelf-book:first-child { margin-left: 0; }
-
-/* 越往里越暗：压在前一本上的层次遮罩 */
-.shelf-book::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: #000;
-  opacity: calc(var(--depth, 0) * 0.3);
-  pointer-events: none;
+/* 抬起：自身高度的 20%，纯 translateY；不缩放、不推进、不改宽高 */
+.shelf-book:hover,
+.shelf-book:focus-visible,
+.shelf-book:active {
+  transform: translateY(-20%);
+  box-shadow: 0 26px 30px -18px rgba(0, 0, 0, 0.72);
   z-index: 2;
-  transition: opacity 0.4s var(--app-ease-out);
 }
-.shelf-book.selected::before { opacity: 0; }
-
-/* 选中：原位向上拿起 —— 只改 Y 与转正，不改宽度、不 scale、不 translateZ 前推 */
-.shelf-book.selected {
-  z-index: 300;
-  transform: translateY(-46px) rotateY(0deg);
-  box-shadow:
-    0 34px 48px -22px rgba(0, 0, 0, 0.82),
-    -6px 12px 24px -18px rgba(0, 0, 0, 0.6);
-}
-/* 右侧只让出一点间距：紧邻的下一本从叠压改为正间距，后续书整体平移，总宽只 + 一个 gap */
-.shelf-book.selected + .shelf-book {
-  margin-left: var(--pick-gap);
-}
-/* 离架投影：书被拿起来后落在架面上的影子 */
-.shelf-book.selected::after {
-  content: "";
-  position: absolute;
-  left: 6%;
-  right: 6%;
-  bottom: -16px;
-  height: 12px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.42);
-  filter: blur(9px);
-  pointer-events: none;
-  z-index: -1;
-}
-
-.shelf-book.active .spine { border-color: var(--app-accent-strong); }
 .shelf-book:focus-visible { outline: none; }
 .shelf-book:focus-visible .spine { outline: 2px solid var(--app-accent-strong); outline-offset: -2px; }
+.shelf-book:hover .spine { border-color: var(--app-accent-strong); }
 
 /* ---------------------------------------------------------------- 书脊
-   竖排书名 + 编号；右侧被下一本压住一部分，正是「纵深叠排」的层次来源。
-   拿起的书 z 最高且右侧让开，书脊与书名完整露出。 */
+   竖排书名 + 编号；保留纸 / 石 / 墨三种封面质感与右缘书页断面，
+   但没有前后叠压与明暗递减，横排时每本都完整可见。 */
 .spine {
   position: absolute;
   top: 0;
@@ -331,7 +189,7 @@ function onPointerCancel() {
   box-shadow:
     inset 2px 0 0 rgba(255, 255, 255, 0.13),
     inset 0 -14px 16px -14px rgba(0, 0, 0, 0.55);
-  transition: border-color 0.3s var(--app-ease);
+  transition: border-color 0.2s var(--app-ease);
 }
 .shelf-book.stone .spine {
   background:
@@ -360,16 +218,6 @@ function onPointerCancel() {
   );
   opacity: 0.45;
   pointer-events: none;
-}
-/* 选中标记：书脚一条荧光 */
-.shelf-book.selected .spine::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--app-accent);
 }
 
 .spine-no {
@@ -429,16 +277,15 @@ function onPointerCancel() {
 }
 @media (max-width: 900px) {
   .shelf {
-    height: 320px;
+    height: 300px;
     padding: 12px 12px 40px;
-    --overlap: clamp(16px, 2.2vw, 24px);
-    --pick-gap: clamp(18px, 2.6vw, 26px);
+    --shelf-h: 196px;
+    --shelf-gap: 12px;
   }
   .shelf-floor { left: 12px; right: 12px; bottom: 40px; }
   .spine-title { font-size: 11.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shelf-book,
-  .shelf-book::before { transition: none; }
+  .shelf-book { transition: none; }
 }
 </style>

@@ -1,11 +1,11 @@
-// 专项回归：发现页书架「纵深叠排 + 向上拿起」（V3 精简版）
-// 对应反馈：「书脊宽度恢复到上一版」+「右侧文字描述删掉，只保留向上效果，
-//            右侧留一点间距」+「鼠标响应太快，快速滑过时文字来不及渲染」。
+// 专项回归：发现页书架「横排底部对齐 + hover 抬起 20%」（V4）
+// 对应反馈：「删除叠放的设计，改为横排底部对齐，保持小间距大约一个字号，
+//            鼠标滑过时垂直向上 20%，鼠标丢失时归位。所有书的高度一致。
+//            发现页依旧保持默认不选中任何书的陈列状态」。
 //
-// 核心契约：静止时书前后层压形成纵深；选中的书只在原位向上 translateY，
-// 不放大 / 不前推 / 不改宽度；紧邻下一本让出一点净间距（--pick-gap），
-// 右侧不再有文字名牌；悬停驻留 120ms 才切换，快速滑过不逐本拿起；
-// 其余书的层次保持不变，指针移开不收回。
+// 核心契约：静止时所有书等宽等高、底部贴齐架面、相邻间距约一个字号；
+// 默认没有任何书处于选中 / 拿起状态；指针悬停只把该书 translateY(-20%)，
+// 移开即归位。点击书脊只把下方信息区切到该本，拖动 / 轮播 / 方向键仍可用。
 import { chromium } from 'playwright-core';
 
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
@@ -25,7 +25,7 @@ const check = (name, ok, detail = '') => {
 
 async function importBook(title) {
   const form = new FormData();
-  const text = `第一章 起\n${title} 的正文段落，用于纵深叠排书架回归测试，保证有足够可读中文以通过解析质量校验。\n\n`
+  const text = `第一章 起\n${title} 的正文段落，用于横排书架回归测试，保证有足够可读中文以通过解析质量校验。\n\n`
     + `第二章 收\n收尾章节的正文段落内容，确保解析质量校验通过并生成完整目录与章节。\n`;
   form.append('file', new Blob([text], { type: 'text/plain' }), `${title}.txt`);
   form.append('title', title);
@@ -33,13 +33,22 @@ async function importBook(title) {
   if (!r.ok) throw new Error(`导入失败：${r.status} ${await r.text()}`);
 }
 
+// 从 computed transform 里取出 translateY 的像素值（2D matrix 的第 6 个值）
+function tyOf(t) {
+  if (t === 'none') return 0;
+  const m = t.match(/matrix\(([^)]+)\)/);
+  if (!m) return NaN;
+  const p = m[1].split(',').map(Number);
+  return p.length === 6 ? p[5] : NaN;
+}
+
 async function main() {
   // ---------- 构造干净环境 ----------
   const books0 = await (await fetch(`${API}/books`)).json();
   for (const b of books0) await fetch(`${API}/books/${b.id}`, { method: 'DELETE' });
-  for (let i = 1; i <= N; i++) await importBook(`叠排书${i}`);
+  for (let i = 1; i <= N; i++) await importBook(`横排书${i}`);
   const seeded = await (await fetch(`${API}/books`)).json();
-  check('造样本书数量正确', seeded.length === N, String(seeded.length));
+  check('① 造样本书数量正确', seeded.length === N, String(seeded.length));
 
   const browser = await chromium.launch({ executablePath: EDGE, headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -47,133 +56,122 @@ async function main() {
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
-  // 统一的观测面：层次、拿起位移、右侧间距、宽度令牌、文字名牌残留
+  // 统一观测面：尺寸 / 对齐 / 间距 / 变换 / 选中态 / 遗留令牌
   const probe = () => page.evaluate(() => {
     const els = [...document.querySelectorAll('.shelf-book')];
-    const sel = document.querySelector('.shelf-book.selected');
-    const i = els.indexOf(sel);
-    const sr = sel.getBoundingClientRect();
-    const nr = i + 1 < els.length ? els[i + 1].getBoundingClientRect() : null;
-    const others = els.filter((e) => e !== sel);
-    const gaps = els.slice(0, -1).map((e, k) =>
-      Math.round(e.getBoundingClientRect().right - els[k + 1].getBoundingClientRect().x));
+    const rs = els.map(e => e.getBoundingClientRect());
     const shelfCs = getComputedStyle(document.querySelector('.shelf'));
+    const firstCs = els.length ? getComputedStyle(els[0]) : null;
     return {
       count: els.length,
-      selectedIndex: i,
-      selectedCount: els.filter((e) => e.classList.contains('selected')).length,
-      activeCount: els.filter((e) => e.classList.contains('active')).length,
-      transform: getComputedStyle(sel).transform,
-      widths: els.map((e) => Math.round(e.getBoundingClientRect().width)),
-      selY: Math.round(sr.y),
-      neighborY: nr ? Math.round(nr.y) : null,
-      gapRight: nr ? Math.round(nr.x - sr.right) : null,
-      normalGaps: gaps,
-      zOthers: others.map((e) => Number(getComputedStyle(e).zIndex)),
-      ziAll: els.map((e) => getComputedStyle(e).getPropertyValue('--zi').trim()),
-      depths: els.map((e) => Number(getComputedStyle(e).getPropertyValue('--depth'))),
-      otherTransform: others.length ? getComputedStyle(others[0]).transform : '',
+      selectedCount: document.querySelectorAll('.shelf-book.selected').length,
+      ariaSelected: document.querySelectorAll('.shelf-book[aria-selected="true"]').length,
+      captionCount: document.querySelectorAll('.shelf .lift, .shelf .cover-title').length,
+      widths: rs.map(r => Math.round(r.width)),
+      heights: rs.map(r => Math.round(r.height)),
+      bottoms: rs.map(r => Math.round(r.bottom)),
+      gaps: rs.slice(0, -1).map((r, k) => Math.round(rs[k + 1].x - r.right)),
+      transforms: els.map(e => getComputedStyle(e).transform),
       cardToken: shelfCs.getPropertyValue('--card').trim().replace(/\s+/g, ''),
-      pickGapToken: shelfCs.getPropertyValue('--pick-gap').trim(),
-      captionCount: document.querySelectorAll('.shelf .lift, .shelf .lift-face, .shelf .cover-title').length,
-      tailPad: Math.round(parseFloat(getComputedStyle(document.querySelector('.shelf-row')).paddingRight)),
+      gapToken: shelfCs.getPropertyValue('--shelf-gap').trim(),
+      hToken: shelfCs.getPropertyValue('--shelf-h').trim(),
+      legacyTokens: firstCs
+        ? ['--overlap', '--pick-gap', '--zi', '--depth'].filter(t => firstCs.getPropertyValue(t).trim() !== '')
+        : [],
       infoTitle: document.querySelector('.info-title')?.textContent.trim() || '',
-      shelfRight: Math.round(document.querySelector('.shelf').getBoundingClientRect().right),
       rowOverflow: (() => { const r = document.querySelector('.shelf-row'); return r.scrollWidth - r.clientWidth; })(),
     };
   });
-  const selectedIndexNow = () => page.evaluate(() =>
-    [...document.querySelectorAll('.shelf-book')].findIndex((e) => e.classList.contains('selected')));
 
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.waitForSelector('.shelf-book', { timeout: 10000 });
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(500);
   const a = await probe();
 
-  // ---------- A. 静止态：纵深叠排 ----------
-  check('① 书全部渲染', a.count === N, String(a.count));
-  check('② 只有一本被拿起', a.selectedCount === 1, String(a.selectedCount));
-  check('③ 非选中书 z-index 递增（前后层次）',
-    a.zOthers.every((v, k) => k === 0 || v > a.zOthers[k - 1]), a.zOthers.join(','));
-  check('④ 明暗随纵深递减（--depth 递增）',
-    a.depths.every((v, k) => k === 0 || v >= a.depths[k - 1]), a.depths.join(','));
-  check('⑤ 相邻书前后叠压（有负向重叠）',
-    a.normalGaps.filter((g) => g > 0).length >= a.normalGaps.length - 1, a.normalGaps.join(','));
-  check('⑥ 非选中书带透视侧倾（3D 变换）',
-    /matrix3d/.test(a.otherTransform), a.otherTransform.slice(0, 40));
-
-  // ---------- B. 拿起态：原位向上 / 不放大 / 右侧小间距 / 无文字名牌 ----------
-  check('⑦ 选中书只做向上位移（scale = 1，无前推放大）',
-    /matrix\(1, 0, 0, 1, 0, -/.test(a.transform), a.transform);
-  check('⑧ 选中书宽度与其它书一致（未放大）',
-    Math.max(...a.widths) - Math.min(...a.widths) < 16, a.widths.join(','));
-  check('⑨ 选中书明显高于相邻书（向上拿起 ≥ 30px）',
-    a.neighborY !== null && a.neighborY - a.selY >= 30, `${a.selY} / ${a.neighborY}`);
-  check('⑩ 右侧只留一点净间距（不再大块留白）',
-    a.gapRight !== null && a.gapRight >= 10 && a.gapRight <= 60,
-    `gap=${a.gapRight} normal=${a.normalGaps.join(',')} token=${a.pickGapToken}`);
-  check('⑪ 右侧文字名牌已彻底移除',
-    a.captionCount === 0, String(a.captionCount));
-  check('⑫ 书脊宽度恢复上一版令牌，且书宽不超标',
-    a.cardToken === 'clamp(44px,4.8vw,66px)' && Math.max(...a.widths) <= 80,
-    `${a.cardToken} / ${a.widths.join(',')}`);
+  // ---------- A. 静止态：横排陈列，默认不选中 ----------
+  check('② 书全部渲染', a.count === N, String(a.count));
+  check('③ 默认不选中任何书（无 .selected / aria-selected=true）',
+    a.selectedCount === 0 && a.ariaSelected === 0, `${a.selectedCount} / ${a.ariaSelected}`);
+  check('④ 默认整齐陈列（没有书被抬起）',
+    a.transforms.every(t => t === 'none'), a.transforms.join(' | '));
+  check('⑤ 所有书高度一致',
+    Math.max(...a.heights) - Math.min(...a.heights) < 2, a.heights.join(','));
+  check('⑥ 所有书宽度一致',
+    Math.max(...a.widths) - Math.min(...a.widths) < 2, a.widths.join(','));
+  check('⑦ 底部对齐',
+    Math.max(...a.bottoms) - Math.min(...a.bottoms) < 2, a.bottoms.join(','));
+  check('⑧ 间距约一个字号且均匀',
+    a.gaps.length > 0 && a.gaps.every(g => g >= 10 && g <= 18) && new Set(a.gaps).size === 1,
+    `${a.gaps.join(',')} token=${a.gapToken}`);
+  check('⑨ 无叠压、无遗留叠放令牌',
+    a.gaps.every(g => g > 0) && a.legacyTokens.length === 0,
+    `gaps=${a.gaps.join(',')} legacy=${a.legacyTokens.join(',')}`);
+  check('⑩ 右侧无文字名牌', a.captionCount === 0, String(a.captionCount));
+  check('⑪ 书脊宽度沿用上一版令牌',
+    a.cardToken === 'clamp(44px,4.8vw,66px)' && a.hToken === '240px',
+    `${a.cardToken} / ${a.hToken}`);
   await page.screenshot({ path: 'C:/Users/Administrator/AppData/Local/Temp/reader-shelf-lift.png' });
 
-  // ---------- C. 换书：拿起跟随，其余层次保持不变 ----------
-  await page.locator('.shelf-book').nth(3).hover();
-  await page.waitForTimeout(900);
-  const b = await probe();
-  check('⑬ 悬停驻留后切换选中并拿起', b.selectedIndex === 3 && b.selectedCount === 1, String(b.selectedIndex));
-  check('⑭ 信息区跟随新选中书，且仍无文字名牌',
-    b.infoTitle !== a.infoTitle && b.captionCount === 0,
-    `${a.infoTitle} -> ${b.infoTitle} / caption ${b.captionCount}`);
-  check('⑮ 换书后右侧间距依旧',
-    b.gapRight !== null && b.gapRight >= 10 && b.gapRight <= 60, String(b.gapRight));
-  check('⑯ 换书不改变任何书的固有层次（--zi / --depth 不变）',
-    JSON.stringify(b.ziAll) === JSON.stringify(a.ziAll)
-      && JSON.stringify(b.depths) === JSON.stringify(a.depths),
-    `${a.ziAll.join(',')} -> ${b.ziAll.join(',')}`);
+  // ---------- B. hover：只抬起指针那本 20%，移开归位 ----------
+  const infoBefore = a.infoTitle;
+  await page.locator('.shelf-book').nth(2).hover();
+  await page.waitForTimeout(320);
+  const h = await probe();
+  const liftTy = tyOf(h.transforms[2]);
+  check('⑫ 悬停该书垂直向上 20%',
+    Math.abs(liftTy + 0.2 * h.heights[2]) <= 1.5,
+    `ty=${liftTy} 20%*h=${(0.2 * h.heights[2]).toFixed(1)}`);
+  check('⑬ 其余书保持原位',
+    h.transforms.every((t, i) => i === 2 || t === 'none'), h.transforms.join(' | '));
+  check('⑭ 悬停不改变任何书的宽高',
+    Math.max(...h.widths) - Math.min(...h.widths) < 2
+      && Math.max(...h.heights) - Math.min(...h.heights) < 2,
+    `${h.widths.join(',')} / ${h.heights.join(',')}`);
+  check('⑮ 悬停不改变信息区、也不产生选中态',
+    h.infoTitle === infoBefore && h.selectedCount === 0 && h.ariaSelected === 0,
+    `${infoBefore} -> ${h.infoTitle}`);
 
-  // ---------- D. 指针移开不收回 ----------
   await page.mouse.move(4, 4);
-  await page.waitForTimeout(850);
+  await page.waitForTimeout(320);
+  const rest = await probe();
+  check('⑯ 鼠标丢失后归位',
+    rest.transforms.every(t => t === 'none'), rest.transforms.join(' | '));
+
+  // ---------- C. 数据联动：点击 / 轮播 / 方向键 / 拖动仍可用 ----------
+  const target = (await page.locator('.shelf-book').nth(4).getAttribute('title')).trim();
+  await page.locator('.shelf-book').nth(4).click();
+  await page.waitForTimeout(300);
   const c = await probe();
-  check('⑰ 指针移开后指针态收起', c.activeCount === 0, String(c.activeCount));
-  check('⑱ 指针移开后选中书仍保持拿起',
-    c.selectedCount === 1 && /matrix\(1, 0, 0, 1, 0, -/.test(c.transform),
-    `${c.selectedCount} / ${c.transform}`);
+  check('⑰ 点击书脊不进入阅读', await page.locator('.reader').count() === 0);
+  check('⑱ 点击后信息区联动到该书', c.infoTitle === target, `${target} / ${c.infoTitle}`);
+  check('⑲ 点击后仍无任何书被选中', c.selectedCount === 0 && c.ariaSelected === 0);
 
-  // ---------- E. 最后一本：右侧也要有小间距且不被裁切 ----------
-  await page.locator('.shelf-book').last().hover();
-  await page.waitForTimeout(900);
-  const d = await probe();
-  check('⑲ 最后一本仍能向上拿起', d.selectedIndex === N - 1 && /matrix\(1, 0, 0, 1, 0, -/.test(d.transform),
-    String(d.selectedIndex));
-  check('⑳ 末本尾部补出小间距且不溢出、无文字残留',
-    d.tailPad > 0 && d.rowOverflow <= 2 && d.captionCount === 0,
-    `tailPad=${d.tailPad} rowOverflow=${d.rowOverflow} shelfRight=${d.shelfRight}`);
+  const t0 = (await page.locator('.info-title').textContent()).trim();
+  await page.locator('.step-btn').nth(1).click();
+  await page.waitForTimeout(300);
+  const t1 = (await page.locator('.info-title').textContent()).trim();
+  check('⑳ 轮播按钮推进信息区', t0 !== t1, `${t0} -> ${t1}`);
 
-  // ---------- F2. 快速掠过：驻留判定，不逐本拿起 ----------
-  const beforeQuick = await selectedIndexNow();
-  const box2 = await page.locator('.shelf-book').nth(2).boundingBox();
-  await page.mouse.move(box2.x + Math.min(14, box2.width / 3), box2.y + box2.height * 0.55);
-  const quick = await selectedIndexNow();
-  check('㉑ 快速掠过不立即逐本拿起（驻留判定）', quick === beforeQuick,
-    `${beforeQuick} -> ${quick}`);
-  await page.waitForTimeout(260);
-  const settled = await selectedIndexNow();
-  check('㉒ 驻留后正常拿起指针停留那本', settled === 2, String(settled));
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(300);
+  const t2 = (await page.locator('.info-title').textContent()).trim();
+  check('㉑ 方向键切换信息区', t2 !== t1, `${t1} -> ${t2}`);
 
-  // ---------- G. 手势与开卷入口 ----------
   const shelfBox = await page.locator('.shelf').boundingBox();
   const cy = shelfBox.y + shelfBox.height * 0.55;
   await page.mouse.move(shelfBox.x + shelfBox.width / 2, cy);
   await page.mouse.down();
   await page.mouse.move(shelfBox.x + shelfBox.width / 2 - 150, cy, { steps: 10 });
   await page.mouse.up();
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(300);
+  const t3 = (await page.locator('.info-title').textContent()).trim();
+  check('㉒ 横向拖动换一本', t3 !== t2, `${t2} -> ${t3}`);
   check('㉓ 拖动不误开书', await page.locator('.reader').count() === 0);
-  check('㉔ 全程无控制台错误', errors.length === 0, errors.slice(0, 3).join(' | '));
+
+  const d = await probe();
+  check('㉔ 行内不溢出、全程无控制台错误',
+    d.rowOverflow <= 2 && errors.length === 0,
+    `overflow=${d.rowOverflow} errors=${errors.slice(0, 3).join(' | ')}`);
 
   await browser.close();
   console.log(`\n结果: ${pass} 通过, ${fail} 失败`);
