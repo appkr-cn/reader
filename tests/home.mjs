@@ -95,7 +95,7 @@ async function main() {
   await page.locator('.shelf-book').first().hover();
   await page.waitForTimeout(800);
   check('悬停即出现指针态', await page.locator('.shelf-book.active').count() === 1);
-  check('拿起的正是悬停那本', (await page.locator('.shelf-book.selected .cover-title').textContent()).trim()
+  check('拿起的正是悬停那本', (await page.locator('.shelf-book.selected').getAttribute('title')).trim()
     === selectedTitle, selectedTitle);
 
   const shelfWidths = await page.$$eval('.shelf-book', (els) => els.map((e) => e.getBoundingClientRect().width));
@@ -115,31 +115,23 @@ async function main() {
     restWidths.map(Math.round).join(','));
   check('指针移开后选中书仍保持拿起', await page.locator('.shelf-book.selected').count() === 1);
 
-  // 书名牌版面固定：所有书按同一宽度排版，切换选中只是显影，不重排
-  // 用 layout 尺寸（getComputedStyle），不受书脊 rotateY 透视投影影响
-  const titleLayout = await page.$$eval('.shelf-book .cover-title', (els) => els.map((e) => {
-    const cs = getComputedStyle(e);
-    return [Math.round(parseFloat(cs.width)),
-      Math.round(parseFloat(cs.height) / parseFloat(cs.lineHeight))];
-  }));
-  const faceWidths = [...new Set(titleLayout.map((t) => t[0]))];
-  check('书名牌宽度不随书宽变化', faceWidths.length === 1, faceWidths.join(','));
+  // 右侧文字名牌已移除：只保留向上拿起 + 少量净间距，切换不应改变书宽
+  check('右侧无文字名牌', await page.locator('.shelf .lift, .shelf .cover-title').count() === 0);
+  const pickGap = await page.evaluate(() => {
+    const els = [...document.querySelectorAll('.shelf-book')];
+    const i = els.findIndex((e) => e.classList.contains('selected'));
+    if (i < 0 || i + 1 >= els.length) return null;
+    return Math.round(els[i + 1].getBoundingClientRect().x - els[i].getBoundingClientRect().right);
+  });
+  check('拿起后右侧只留一点间距', pickGap !== null && pickGap >= 10 && pickGap <= 60, String(pickGap));
 
   await page.locator('.shelf-book').nth(2).hover();
-  await page.waitForTimeout(140);
-  const mid = await page.locator('.shelf-book').nth(2).evaluate((b) => {
-    const t = b.querySelector('.cover-title');
-    return { title: Math.round(parseFloat(getComputedStyle(t).width)), slot: Math.round(b.getBoundingClientRect().width) };
-  });
-  check('切换途中书名不重排', mid.title === faceWidths[0], `标题 ${mid.title} / 槽位 ${mid.slot}`);
+  await page.waitForTimeout(200);
+  const midWidths = await page.$$eval('.shelf-book', (els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+  check('切换途中书宽不重排', Math.max(...midWidths) - Math.min(...midWidths) < 16, midWidths.join(','));
   await page.waitForTimeout(600);
-  const after = await page.locator('.shelf-book').nth(2).evaluate((b) => {
-    const t = b.querySelector('.cover-title');
-    const cs = getComputedStyle(t);
-    return { title: Math.round(parseFloat(cs.width)), lines: Math.round(parseFloat(cs.height) / parseFloat(cs.lineHeight)) };
-  });
-  check('切换完成后书名版面一致', after.title === faceWidths[0] && after.lines === titleLayout[2][1],
-    `标题 ${after.title} 行数 ${after.lines}`);
+  const afterWidths = await page.$$eval('.shelf-book', (els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+  check('切换完成后书宽一致', Math.max(...afterWidths) - Math.min(...afterWidths) < 16, afterWidths.join(','));
 
   // 点击书架只换选中，不进入阅读
   const pickedTitle = await page.locator('.shelf-book').first().getAttribute('title');
@@ -151,7 +143,7 @@ async function main() {
   check('选中信息联动', (await page.locator('.info-title').textContent()).trim() === pickedTitle,
     `${pickedTitle} / ${(await page.locator('.info-title').textContent()).trim()}`);
 
-  // 点击后移开指针：封面收起，但选中（信息区 / 开卷按钮目标）不变
+  // 点击后移开指针：指针态收起，但选中（信息区 / 开卷按钮目标）不变
   await page.mouse.move(4, 4);
   await page.waitForTimeout(850);
   check('移开指针后指针态收起', await page.locator('.shelf-book.active').count() === 0);

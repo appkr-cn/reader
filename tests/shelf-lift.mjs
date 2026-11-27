@@ -1,9 +1,10 @@
-// 专项回归：发现页书架「纵深叠排 + 向上拿起」
-// 对应反馈：「参考纵深叠排，但选中的书不是向前并放大，而是原位向上并在右侧
-//            空出一段距离，能看到书名，类似向上拿起的效果」
+// 专项回归：发现页书架「纵深叠排 + 向上拿起」（V3 精简版）
+// 对应反馈：「书脊宽度恢复到上一版」+「右侧文字描述删掉，只保留向上效果，
+//            右侧留一点间距」+「鼠标响应太快，快速滑过时文字来不及渲染」。
 //
 // 核心契约：静止时书前后层压形成纵深；选中的书只在原位向上 translateY，
-// 不放大 / 不前推 / 不改宽度；紧邻下一本让出留白，留白里浮出书名牌；
+// 不放大 / 不前推 / 不改宽度；紧邻下一本让出一点净间距（--pick-gap），
+// 右侧不再有文字名牌；悬停驻留 120ms 才切换，快速滑过不逐本拿起；
 // 其余书的层次保持不变，指针移开不收回。
 import { chromium } from 'playwright-core';
 
@@ -46,25 +47,23 @@ async function main() {
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
-  // 统一的观测面：层次、拿起位移、留白、书名牌
+  // 统一的观测面：层次、拿起位移、右侧间距、宽度令牌、文字名牌残留
   const probe = () => page.evaluate(() => {
     const els = [...document.querySelectorAll('.shelf-book')];
     const sel = document.querySelector('.shelf-book.selected');
     const i = els.indexOf(sel);
     const sr = sel.getBoundingClientRect();
     const nr = i + 1 < els.length ? els[i + 1].getBoundingClientRect() : null;
-    const lift = sel.querySelector('.lift');
-    const lr = lift.getBoundingClientRect();
     const others = els.filter((e) => e !== sel);
     const gaps = els.slice(0, -1).map((e, k) =>
       Math.round(e.getBoundingClientRect().right - els[k + 1].getBoundingClientRect().x));
+    const shelfCs = getComputedStyle(document.querySelector('.shelf'));
     return {
       count: els.length,
       selectedIndex: i,
       selectedCount: els.filter((e) => e.classList.contains('selected')).length,
       activeCount: els.filter((e) => e.classList.contains('active')).length,
       transform: getComputedStyle(sel).transform,
-      selWidth: Math.round(sr.width),
       widths: els.map((e) => Math.round(e.getBoundingClientRect().width)),
       selY: Math.round(sr.y),
       neighborY: nr ? Math.round(nr.y) : null,
@@ -74,15 +73,17 @@ async function main() {
       ziAll: els.map((e) => getComputedStyle(e).getPropertyValue('--zi').trim()),
       depths: els.map((e) => Number(getComputedStyle(e).getPropertyValue('--depth'))),
       otherTransform: others.length ? getComputedStyle(others[0]).transform : '',
-      liftOpacity: getComputedStyle(lift).opacity,
-      liftTitle: sel.querySelector('.cover-title')?.textContent.trim() || '',
-      liftRight: Math.round(lr.right),
-      neighborLeft: nr ? Math.round(nr.x) : null,
+      cardToken: shelfCs.getPropertyValue('--card').trim().replace(/\s+/g, ''),
+      pickGapToken: shelfCs.getPropertyValue('--pick-gap').trim(),
+      captionCount: document.querySelectorAll('.shelf .lift, .shelf .lift-face, .shelf .cover-title').length,
+      tailPad: Math.round(parseFloat(getComputedStyle(document.querySelector('.shelf-row')).paddingRight)),
       infoTitle: document.querySelector('.info-title')?.textContent.trim() || '',
       shelfRight: Math.round(document.querySelector('.shelf').getBoundingClientRect().right),
       rowOverflow: (() => { const r = document.querySelector('.shelf-row'); return r.scrollWidth - r.clientWidth; })(),
     };
   });
+  const selectedIndexNow = () => page.evaluate(() =>
+    [...document.querySelectorAll('.shelf-book')].findIndex((e) => e.classList.contains('selected')));
 
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.waitForSelector('.shelf-book', { timeout: 10000 });
@@ -101,30 +102,33 @@ async function main() {
   check('⑥ 非选中书带透视侧倾（3D 变换）',
     /matrix3d/.test(a.otherTransform), a.otherTransform.slice(0, 40));
 
-  // ---------- B. 拿起态：原位向上 / 不放大 / 右侧留白 / 书名可见 ----------
+  // ---------- B. 拿起态：原位向上 / 不放大 / 右侧小间距 / 无文字名牌 ----------
   check('⑦ 选中书只做向上位移（scale = 1，无前推放大）',
     /matrix\(1, 0, 0, 1, 0, -/.test(a.transform), a.transform);
   check('⑧ 选中书宽度与其它书一致（未放大）',
     Math.max(...a.widths) - Math.min(...a.widths) < 16, a.widths.join(','));
   check('⑨ 选中书明显高于相邻书（向上拿起 ≥ 30px）',
     a.neighborY !== null && a.neighborY - a.selY >= 30, `${a.selY} / ${a.neighborY}`);
-  check('⑩ 右侧空出一段距离', a.gapRight !== null && a.gapRight > 60
-    && a.gapRight > Math.max(...a.normalGaps) * 2, `gap=${a.gapRight} normal=${a.normalGaps.join(',')}`);
-  check('⑪ 书名牌可见且书名与信息区一致',
-    a.liftOpacity === '1' && a.liftTitle === a.infoTitle, `${a.liftTitle} / ${a.infoTitle}`);
-  check('⑫ 书名牌完全落在留白内，不压到右侧书',
-    a.neighborLeft !== null && a.liftRight <= a.neighborLeft + 2,
-    `liftRight=${a.liftRight} neighborLeft=${a.neighborLeft}`);
+  check('⑩ 右侧只留一点净间距（不再大块留白）',
+    a.gapRight !== null && a.gapRight >= 10 && a.gapRight <= 60,
+    `gap=${a.gapRight} normal=${a.normalGaps.join(',')} token=${a.pickGapToken}`);
+  check('⑪ 右侧文字名牌已彻底移除',
+    a.captionCount === 0, String(a.captionCount));
+  check('⑫ 书脊宽度恢复上一版令牌，且书宽不超标',
+    a.cardToken === 'clamp(44px,4.8vw,66px)' && Math.max(...a.widths) <= 80,
+    `${a.cardToken} / ${a.widths.join(',')}`);
   await page.screenshot({ path: 'C:/Users/Administrator/AppData/Local/Temp/reader-shelf-lift.png' });
 
   // ---------- C. 换书：拿起跟随，其余层次保持不变 ----------
   await page.locator('.shelf-book').nth(3).hover();
   await page.waitForTimeout(900);
   const b = await probe();
-  check('⑬ 悬停即切换选中并拿起', b.selectedIndex === 3 && b.selectedCount === 1, String(b.selectedIndex));
-  check('⑭ 书名牌跟随新选中书', b.liftTitle === b.infoTitle && b.liftTitle !== a.liftTitle,
-    `${a.liftTitle} -> ${b.liftTitle} / info ${b.infoTitle}`);
-  check('⑮ 换书后右侧留白依旧存在', b.gapRight !== null && b.gapRight > 60, String(b.gapRight));
+  check('⑬ 悬停驻留后切换选中并拿起', b.selectedIndex === 3 && b.selectedCount === 1, String(b.selectedIndex));
+  check('⑭ 信息区跟随新选中书，且仍无文字名牌',
+    b.infoTitle !== a.infoTitle && b.captionCount === 0,
+    `${a.infoTitle} -> ${b.infoTitle} / caption ${b.captionCount}`);
+  check('⑮ 换书后右侧间距依旧',
+    b.gapRight !== null && b.gapRight >= 10 && b.gapRight <= 60, String(b.gapRight));
   check('⑯ 换书不改变任何书的固有层次（--zi / --depth 不变）',
     JSON.stringify(b.ziAll) === JSON.stringify(a.ziAll)
       && JSON.stringify(b.depths) === JSON.stringify(a.depths),
@@ -136,20 +140,31 @@ async function main() {
   const c = await probe();
   check('⑰ 指针移开后指针态收起', c.activeCount === 0, String(c.activeCount));
   check('⑱ 指针移开后选中书仍保持拿起',
-    c.selectedCount === 1 && c.liftOpacity === '1' && /matrix\(1, 0, 0, 1, 0, -/.test(c.transform),
-    `${c.selectedCount} / ${c.liftOpacity} / ${c.transform}`);
+    c.selectedCount === 1 && /matrix\(1, 0, 0, 1, 0, -/.test(c.transform),
+    `${c.selectedCount} / ${c.transform}`);
 
-  // ---------- E. 最后一本：右侧也要有留白且不被裁切 ----------
+  // ---------- E. 最后一本：右侧也要有小间距且不被裁切 ----------
   await page.locator('.shelf-book').last().hover();
   await page.waitForTimeout(900);
   const d = await probe();
   check('⑲ 最后一本仍能向上拿起', d.selectedIndex === N - 1 && /matrix\(1, 0, 0, 1, 0, -/.test(d.transform),
     String(d.selectedIndex));
-  check('⑳ 末本书名牌不被版面右缘裁切',
-    d.liftRight <= d.shelfRight - 2 && d.liftOpacity === '1',
-    `liftRight=${d.liftRight} shelfRight=${d.shelfRight} rowOverflow=${d.rowOverflow}`);
+  check('⑳ 末本尾部补出小间距且不溢出、无文字残留',
+    d.tailPad > 0 && d.rowOverflow <= 2 && d.captionCount === 0,
+    `tailPad=${d.tailPad} rowOverflow=${d.rowOverflow} shelfRight=${d.shelfRight}`);
 
-  // ---------- F. 手势与开卷入口 ----------
+  // ---------- F2. 快速掠过：驻留判定，不逐本拿起 ----------
+  const beforeQuick = await selectedIndexNow();
+  const box2 = await page.locator('.shelf-book').nth(2).boundingBox();
+  await page.mouse.move(box2.x + Math.min(14, box2.width / 3), box2.y + box2.height * 0.55);
+  const quick = await selectedIndexNow();
+  check('㉑ 快速掠过不立即逐本拿起（驻留判定）', quick === beforeQuick,
+    `${beforeQuick} -> ${quick}`);
+  await page.waitForTimeout(260);
+  const settled = await selectedIndexNow();
+  check('㉒ 驻留后正常拿起指针停留那本', settled === 2, String(settled));
+
+  // ---------- G. 手势与开卷入口 ----------
   const shelfBox = await page.locator('.shelf').boundingBox();
   const cy = shelfBox.y + shelfBox.height * 0.55;
   await page.mouse.move(shelfBox.x + shelfBox.width / 2, cy);
@@ -157,8 +172,8 @@ async function main() {
   await page.mouse.move(shelfBox.x + shelfBox.width / 2 - 150, cy, { steps: 10 });
   await page.mouse.up();
   await page.waitForTimeout(700);
-  check('㉑ 拖动不误开书', await page.locator('.reader').count() === 0);
-  check('㉒ 全程无控制台错误', errors.length === 0, errors.slice(0, 3).join(' | '));
+  check('㉓ 拖动不误开书', await page.locator('.reader').count() === 0);
+  check('㉔ 全程无控制台错误', errors.length === 0, errors.slice(0, 3).join(' | '));
 
   await browser.close();
   console.log(`\n结果: ${pass} 通过, ${fail} 失败`);

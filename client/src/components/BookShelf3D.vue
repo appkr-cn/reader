@@ -41,15 +41,27 @@ const current = computed(() => props.books[props.index] || null);
 const hovered = ref(null);
 const listKey = ref(props.books.map((b) => b.id).join('|'));
 
+/* 悬停驻留判定：指针在书上停够 120ms 才切换「拿起」，快速滑过书单不会
+   逐本触发切换；点击始终即时生效，不受驻留判定影响。 */
+const HOVER_INTENT_MS = 120;
+let hoverTimer = null;
+let pendingIndex = null;
+function clearHoverIntent() {
+  if (hoverTimer != null) { clearTimeout(hoverTimer); hoverTimer = null; }
+  pendingIndex = null;
+}
+
 watch(() => props.books.map((b) => b.id).join('|'), (key) => {
-  // 书单变了（切分类 / 刷新）先清掉指针态
+  // 书单变了（切分类 / 刷新）先清掉指针态与待触发的驻留
   if (key === listKey.value) return;
   listKey.value = key;
   hovered.value = null;
+  clearHoverIntent();
 });
 
 /* ------------------------------------------------------------ 交互
-   悬停 / 点击 = 选中并拿起；横向拖动超过阈值翻一本，拖动过程中不响应悬停。 */
+   悬停（驻留 120ms）/ 点击 = 选中并拿起；横向拖动超过阈值翻一本，
+   拖动过程中不响应悬停。点击始终即时，不受驻留判定影响。 */
 let downX = 0;
 let downY = 0;
 let pointerId = null;
@@ -59,6 +71,7 @@ let ignoreEnter = false;
 
 function pick(i, e) {
   if (swallowClick) return;
+  clearHoverIntent();
   if (i !== props.index) emit('select', i);
   // 触屏 / 键盘没有 hover：点中即给到指针态，直到点别处
   if (e && e.pointerType === 'touch') hovered.value = i;
@@ -67,19 +80,28 @@ function pick(i, e) {
 function onEnter(i, e) {
   if (pointerId != null || dragging || ignoreEnter) return;
   if (e.pointerType === 'touch') return;
-  hovered.value = i;
-  // 信息区、拿起的那本、书名名牌三者始终保持一致
-  if (i !== props.index) emit('select', i);
+  hovered.value = i;              // 描边反馈即时
+  clearHoverIntent();
+  if (i === props.index) return;  // 已拿起，不必再排一次
+  pendingIndex = i;
+  hoverTimer = setTimeout(() => {
+    hoverTimer = null;
+    if (pendingIndex === i && hovered.value === i) emit('select', i);
+    pendingIndex = null;
+  }, HOVER_INTENT_MS);
 }
 function onLeaveBook(i) {
   if (hovered.value === i) hovered.value = null;
+  if (pendingIndex === i) clearHoverIntent();
 }
 function onLeave() {
   ignoreEnter = false;
   hovered.value = null;
+  clearHoverIntent();
 }
 function onFocusIn(i) {
   if (pointerId != null || dragging) return;
+  clearHoverIntent();
   hovered.value = i;
 }
 function onFocusOut(i, e) {
@@ -103,6 +125,7 @@ function onPointerMove(e) {
   if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
     dragging = true;
     hovered.value = null;
+    clearHoverIntent();
   }
 }
 function onPointerUp(e) {
@@ -112,6 +135,7 @@ function onPointerUp(e) {
   if (dragging) {
     swallowClick = true;
     ignoreEnter = true;
+    clearHoverIntent();
     setTimeout(() => { swallowClick = false; }, 160);
     if (Math.abs(dx) > 40) emit('step', dx > 0 ? -1 : 1);
   }
@@ -121,6 +145,7 @@ function onPointerCancel() {
   pointerId = null;
   dragging = false;
   hovered.value = null;
+  clearHoverIntent();
 }
 </script>
 
@@ -162,16 +187,6 @@ function onPointerCancel() {
           <span class="spine-title">{{ book.title }}</span>
           <span class="spine-foot">W·{{ pad(i) }}</span>
         </span>
-
-        <!-- 拿起后右侧留白处浮出的书名牌：横排大字书名，选中时才显影 -->
-        <span class="lift" aria-hidden="true">
-          <span class="lift-face">
-            <span class="cover-no">NO.{{ pad(i) }}</span>
-            <span class="cover-title">{{ book.title }}</span>
-            <span class="cover-rule"></span>
-            <span class="cover-foot">READING<br />ARCHIVE</span>
-          </span>
-        </span>
       </button>
     </div>
 
@@ -183,15 +198,17 @@ function onPointerCancel() {
 /* ---------------------------------------------------------------- 舞台
    纵深叠排：书一张压一张往里叠，靠负 margin 叠压 + z-index + 轻微透视
    形成前后层次；选中的那本不前进、不放大，只在原位向上「拿起」，
-   右侧由紧邻的一本让出一段距离，留白处浮出书名牌。 */
+   右侧由紧邻的一本让出一点净间距。不再放右侧文字名牌。 */
 .shelf {
   position: relative;
   height: 372px;
   padding: 20px 26px 46px;
-  --card: clamp(74px, 7vw, 98px);
-  --overlap: clamp(30px, 3vw, 44px);
-  /* 留白 = lift-gap - overlap；名牌宽度按这个差值算，保证绝不压到右侧的书 */
-  --lift-gap: clamp(140px, 14vw, 190px);
+  /* 书脊宽度恢复上一版（V2）：clamp(44px, 4.8vw, 66px) */
+  --card: clamp(44px, 4.8vw, 66px);
+  /* 叠压量按同比例收窄，避免窄书脊被压得只剩一条缝 */
+  --overlap: clamp(20px, 2vw, 30px);
+  /* 拿起的书与右邻只留一点净间距，不再为文字名牌腾出大块留白 */
+  --pick-gap: clamp(22px, 2.4vw, 34px);
   overflow: hidden;
   isolation: isolate;
   touch-action: pan-y;
@@ -219,8 +236,8 @@ function onPointerCancel() {
   z-index: 1;
   perspective: 1300px;
 }
-/* 选中的若是最后一本，右侧没有书可让位，用行内留白把名牌顶出来 */
-.shelf-row:has(.shelf-book.selected:last-child) { padding-right: var(--lift-gap); }
+/* 选中的若是最后一本，右侧没有书可让位，用行内留白补出同样的小间距 */
+.shelf-row:has(.shelf-book.selected:last-child) { padding-right: var(--pick-gap); }
 
 /* ---------------------------------------------------------------- 单本书 */
 .shelf-book {
@@ -233,7 +250,7 @@ function onPointerCancel() {
   border: 0;
   background: transparent;
   cursor: pointer;
-  overflow: visible;            /* 名牌与抬升阴影要能伸出书外 */
+  overflow: visible;            /* 抬升阴影要能伸出书外 */
   z-index: var(--zi, 1);
   transform: rotateY(-7deg);
   transform-origin: left center;
@@ -268,9 +285,9 @@ function onPointerCancel() {
     0 34px 48px -22px rgba(0, 0, 0, 0.82),
     -6px 12px 24px -18px rgba(0, 0, 0, 0.6);
 }
-/* 右侧空出一段距离：只给紧邻的下一本让位，后续书整体平移，总宽只 + 一个 gap */
+/* 右侧只让出一点间距：紧邻的下一本从叠压改为正间距，后续书整体平移，总宽只 + 一个 gap */
 .shelf-book.selected + .shelf-book {
-  margin-left: calc(-1 * var(--overlap) + var(--lift-gap));
+  margin-left: var(--pick-gap);
 }
 /* 离架投影：书被拿起来后落在架面上的影子 */
 .shelf-book.selected::after {
@@ -386,75 +403,6 @@ function onPointerCancel() {
   white-space: nowrap;
 }
 
-/* ---------------------------------------------------------------- 书名牌
-   拿起后浮在右侧留白里：荧光序号 + 横排大字书名，宽度固定，
-   所以书名一次排版、永不重排或拉伸。 */
-.lift {
-  position: absolute;
-  top: 50%;
-  left: calc(100% + 10px);
-  /* 留白 = --lift-gap - --overlap；再留 14px 余量，名牌完全落在空出的距离里 */
-  width: calc(var(--lift-gap) - var(--overlap) - 14px);
-  transform: translateY(-42%) translateX(-8px);
-  display: flex;
-  opacity: 0;
-  pointer-events: none;
-  z-index: 4;
-  transition:
-    opacity 0.28s var(--app-ease-out) 0s,
-    transform 0.42s var(--app-ease-out) 0s;
-}
-.shelf-book.selected .lift {
-  opacity: 1;
-  transform: translateY(-50%) translateX(0);
-  transition-delay: 0.14s;
-}
-.lift-face {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  padding: 4px 0 4px 12px;
-  border-left: 2px solid var(--app-accent);
-  color: var(--app-ink);
-}
-.cover-no {
-  flex: 0 0 auto;
-  font-family: var(--app-mono);
-  font-size: var(--app-fs-micro);
-  letter-spacing: 0.14em;
-  color: var(--app-accent-strong);
-}
-.cover-title {
-  flex: 0 0 auto;
-  margin: 9px 0;
-  font-family: var(--app-serif);
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  line-height: 1.45;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  word-break: break-word;
-}
-.cover-rule {
-  flex: 0 0 auto;
-  width: 26px;
-  height: 1px;
-  background: currentColor;
-  opacity: 0.35;
-}
-.cover-foot {
-  flex: 0 0 auto;
-  margin-top: 10px;
-  font-family: var(--app-mono);
-  font-size: var(--app-fs-decor);
-  line-height: 1.6;
-  letter-spacing: 0.12em;
-  opacity: 0.45;
-}
-
 /* ---------------------------------------------------------------- 架面 */
 .shelf-floor {
   position: absolute;
@@ -478,26 +426,19 @@ function onPointerCancel() {
 @media (max-width: 1180px) {
   .shelf { padding: 16px 18px 44px; }
   .shelf-floor { left: 18px; right: 18px; bottom: 44px; }
-  .cover-title { font-size: 16px; }
 }
 @media (max-width: 900px) {
   .shelf {
     height: 320px;
     padding: 12px 12px 40px;
-    --card: clamp(62px, 8vw, 78px);
-    --overlap: clamp(24px, 3.2vw, 32px);
-    --lift-gap: clamp(112px, 15vw, 148px);
+    --overlap: clamp(16px, 2.2vw, 24px);
+    --pick-gap: clamp(18px, 2.6vw, 26px);
   }
   .shelf-floor { left: 12px; right: 12px; bottom: 40px; }
   .spine-title { font-size: 11.5px; }
-  .lift { left: calc(100% + 8px); }
-  .lift-face { padding-left: 9px; }
-  .cover-title { font-size: 14px; }
-  .cover-foot { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .shelf-book,
-  .shelf-book::before,
-  .lift { transition: none; }
+  .shelf-book::before { transition: none; }
 }
 </style>
