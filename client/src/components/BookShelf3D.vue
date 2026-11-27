@@ -123,12 +123,14 @@ function onPointerCancel() {
         </span>
 
         <span class="cover">
-          <span class="cover-no">NO.{{ pad(i) }}</span>
-          <span class="cover-title">{{ book.title }}</span>
-          <span class="cover-rule"></span>
-          <span class="cover-foot">
-            <span class="cover-sub">READING<br />ARCHIVE</span>
-            <span class="cover-mark"></span>
+          <span class="cover-face">
+            <span class="cover-no">NO.{{ pad(i) }}</span>
+            <span class="cover-title">{{ book.title }}</span>
+            <span class="cover-rule"></span>
+            <span class="cover-foot">
+              <span class="cover-sub">READING<br />ARCHIVE</span>
+              <span class="cover-mark"></span>
+            </span>
           </span>
         </span>
       </button>
@@ -196,8 +198,9 @@ function onPointerCancel() {
 }
 /* 展开位：拿走固定宽度，正好等于封面宽度，展开过程只做「揭开」，文字不重排 */
 .shelf-book.active {
-  /* 只动 flex-basis 一个变量：宽度从书脊宽平滑翻到封面宽 */
-  flex: 0 1 var(--open);
+  /* 只动 flex-basis 一个变量：宽度从书脊宽平滑翻到封面宽；
+     不参与收缩，保证展开位始终正好等于封面宽度，封面永不被裁 */
+  flex: 0 0 var(--open);
   cursor: default;
   transform: translateY(-6px);
   box-shadow: 0 16px 30px -16px rgba(6, 10, 8, 0.55);
@@ -212,10 +215,15 @@ function onPointerCancel() {
 .shelf-book:focus-visible .cover { outline: 2px solid var(--app-accent-strong); outline-offset: -3px; }
 
 /* ---------------------------------------------------------------- 书脊
-   窄条态：竖排书名 + 编号，展开时淡出 */
+   窄条态：竖排书名 + 编号。宽度锁死在书的厚度上——展开时槽位变宽，
+   书脊本身绝不被拉开，否则竖排书名会跟着槽宽漂移、看着像字被抻长。 */
 .spine {
   position: absolute;
-  inset: 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  max-width: calc(var(--spine) + var(--bw, 0px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -228,7 +236,8 @@ function onPointerCancel() {
   color: var(--app-cover-paper-ink);
   overflow: hidden;
   box-shadow: inset 0 -14px 16px -14px rgba(0, 0, 0, 0.55);
-  transition: opacity 0.2s var(--app-ease), border-color 0.3s var(--app-ease);
+  /* 收起时等封面先退场，书脊到最后一小段才淡入，避免两种书名叠在一起 */
+  transition: opacity 0.14s var(--app-ease) 0.4s, border-color 0.3s var(--app-ease);
 }
 .shelf-book.stone .spine {
   background:
@@ -243,7 +252,8 @@ function onPointerCancel() {
   color: var(--app-cover-ink-text);
 }
 .shelf-book:not(.active):hover .spine { border-color: var(--app-accent-strong); }
-.shelf-book.active .spine { opacity: 0; }
+/* 展开瞬间就收起书脊：从第一帧起看到的就是封面，不是被拉宽的书脊 */
+.shelf-book.active .spine { opacity: 0; transition: opacity 0.08s var(--app-ease) 0s; }
 
 .spine-no {
   flex: 0 0 auto;
@@ -276,22 +286,36 @@ function onPointerCancel() {
   white-space: nowrap;
 }
 
-/* ---------------------------------------------------------------- 封面 */
+/* ---------------------------------------------------------------- 封面
+   两层：`.cover` 是随槽位伸缩的底板（只负责纸色与边框，永远铺满槽位，
+   所以展开 / 收起过程中不会露出空隙）；`.cover-face` 才是真正的封面版面，
+   宽高固定 = 一次算好的封面尺寸，展开只是把它从书脊侧裁切揭露出来。
+   因此书名既不重排、也不被拉宽 —— 文字位置从第一帧就是最终位置。 */
 .cover {
   position: absolute;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  padding: 16px 18px 15px 22px;
+  overflow: hidden;
   border: 1px solid var(--app-line-strong);
   background: var(--app-cover-paper);
   color: var(--app-cover-paper-ink);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.26s var(--app-ease);
+  /* 收缩到≈书脊厚度时才和书脊换手：两者底色相同，看不出接缝 */
+  transition: opacity 0.12s var(--app-ease) 0.38s;
+}
+.cover-face {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: var(--open);
+  height: 100%;
+  padding: 16px 18px 15px 22px;
+  opacity: 0;
+  /* 收起时字先退场（此时槽位还宽），避免书名被裁成半截字 */
+  transition: opacity 0.12s var(--app-ease) 0s;
 }
 .shelf-book.stone .cover { background: var(--app-cover-stone); color: var(--app-cover-stone-ink); }
 .shelf-book.ink .cover {
@@ -300,11 +324,17 @@ function onPointerCancel() {
     var(--app-cover-ink);
   color: var(--app-cover-ink-text);
 }
-.shelf-book.active .cover {
+.shelf-book.active .cover,
+.shelf-book.active .cover-face {
   opacity: 1;
-  transition-delay: 0.15s;
-  pointer-events: auto;
 }
+.shelf-book.active .cover {
+  pointer-events: auto;
+  /* 底板几乎立刻到位：它和书脊同色，瞬间替换不会跳，还能避开半透明的空窗 */
+  transition: opacity 0.06s linear 0s;
+}
+/* 封面版面随揭露逐渐显影：字符被裁切的那一小段仍处于半透明，看不见「半个字」 */
+.shelf-book.active .cover-face { transition: opacity 0.3s var(--app-ease) 0.04s; }
 
 /* 左侧书脊压痕：展开后仍看得出这是从书脊翻开的一本书 */
 .cover::before {
@@ -317,8 +347,8 @@ function onPointerCancel() {
   background: linear-gradient(to right, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.05) 62%, transparent);
   pointer-events: none;
 }
-/* 书口：右缘的书页断面 */
-.cover::after {
+/* 书口：右缘的书页断面（跟着固定版面走，所以不会在动画中途冒出来） */
+.cover-face::after {
   content: "";
   position: absolute;
   top: 4px;
@@ -410,14 +440,14 @@ function onPointerCancel() {
 @media (max-width: 1180px) {
   .shelf { padding: 16px 18px 44px; }
   .shelf-floor { left: 18px; right: 18px; bottom: 44px; }
-  .cover-title { font-size: 19px; margin-top: 20px; }
+  .cover-title { font-size: 19px; }
 }
 @media (max-width: 900px) {
   .shelf { height: 320px; --gap: 5px; padding: 12px 12px 40px; }
   .shelf-floor { left: 12px; right: 12px; bottom: 40px; }
   .spine-title { font-size: 11.5px; }
-  .cover { padding: 12px 12px 12px 16px; }
-  .cover-title { font-size: 17px; margin-top: 14px; }
+  .cover-face { padding: 12px 12px 12px 16px; }
+  .cover-title { font-size: 17px; }
   .cover-sub { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {

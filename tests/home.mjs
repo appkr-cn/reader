@@ -77,6 +77,30 @@ async function main() {
   const boxes = await page.$$eval('.shelf-book', (els) => els.map((e) => e.getBoundingClientRect().x));
   check('书与书不重叠', boxes.every((x, i) => i === 0 || x > boxes[i - 1]));
 
+  // 封面文字版面固定：书脊态的书也按最终封面宽度排版，展开只是被揭开，不重排
+  const titleLayout = await page.$$eval('.shelf-book .cover-title', (els) => els.map((e) => {
+    const cs = getComputedStyle(e);
+    return [Math.round(e.getBoundingClientRect().width),
+      Math.round(e.getBoundingClientRect().height / parseFloat(cs.lineHeight))];
+  }));
+  const faceWidths = [...new Set(titleLayout.map((t) => t[0]))];
+  check('封面文字宽度不随书宽变化', faceWidths.length === 1, faceWidths.join(','));
+
+  await page.locator('.shelf-book').nth(2).hover();
+  await page.waitForTimeout(140);
+  const mid = await page.locator('.shelf-book').nth(2).evaluate((b) => {
+    const t = b.querySelector('.cover-title');
+    return { title: Math.round(t.getBoundingClientRect().width), slot: Math.round(b.getBoundingClientRect().width) };
+  });
+  check('展开途中书名不重排', mid.title === faceWidths[0], `标题 ${mid.title} / 槽位 ${mid.slot}`);
+  await page.waitForTimeout(600);
+  const after = await page.locator('.shelf-book').nth(2).evaluate((b) => {
+    const t = b.querySelector('.cover-title');
+    return { title: Math.round(t.getBoundingClientRect().width), lines: Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)) };
+  });
+  check('展开完成后书名版面一致', after.title === faceWidths[0] && after.lines === titleLayout[2][1],
+    `标题 ${after.title} 行数 ${after.lines}`);
+
   // 点击书架只换选中，不进入阅读
   const pickedTitle = await page.locator('.shelf-book').first().getAttribute('title');
   await page.locator('.shelf-book').first().click();
