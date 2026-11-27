@@ -65,7 +65,10 @@ async function main() {
     check(`无页码噪音：${name}`, !/--\s*\d+\s+of\s+\d+\s*--/.test(allText));
     check(`无页眉噪音：${name}`, !allText.includes('经典文库开卷有益'));
     check(`无目录点线：${name}`, !/\.{4,}|·{4,}/.test(allText));
-    check(`标题非泛化编号：${name}`, chapters.some(c => !/^第\s*\d+\s*节$/.test(c.title)),
+    // 单章且原文没有标题结构的文档（如只有一节的 DOCX）用「第 1 节」兜底是正常解析结果；
+    // 只有多章文档「全部是泛化编号」才说明整本没提取到标题，才算解析回归
+    check(`标题非泛化编号：${name}`,
+      chapters.length < 2 || chapters.some(c => !/^第\s*\d+\s*节$/.test(c.title)),
       chapters.slice(0, 3).map(c => c.title).join(','));
     // 释文若存在，标签必须规范（fixed 图片型 PDF 无释文结构，空集天然通过）
     check(`释文标签规范：${name}`, chapters.flatMap(c => c.notes || [])

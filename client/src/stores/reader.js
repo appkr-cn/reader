@@ -312,6 +312,25 @@ export const useReaderStore = defineStore('reader', {
       this.goHome();
     },
 
+    // 书目编辑台保存后刷新书库快照：只更新列表与当前书的展示字段，
+    // 不重置 pane / 导航 / 阅读位置，避免「改个推荐语就跳回主页」
+    async refreshBooks() {
+      this.books = await api.books.list();
+      if (this.currentBook) {
+        const fresh = this.books.find(b => b.id === this.currentBook.id);
+        if (fresh) {
+          this.currentBook = {
+            ...this.currentBook,
+            title: fresh.title,
+            author: fresh.author,
+            recommendation: fresh.recommendation || '',
+            categoryId: fresh.categoryId,
+          };
+        }
+      }
+      return this.books;
+    },
+
     async renameBook(id, title) {
       await api.books.update(id, { title });
       await this.init();

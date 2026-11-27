@@ -293,6 +293,30 @@
   后端 `/import` 的 409 仍会拦住并归入跳过清单，不会出现「重复书悄悄入库」。
 - 清理入口只做选中，不做自动删除；跨分类的副本不在当前视图时提示到「全部书籍」页再试。
 
+### 5.11 已有书籍信息编辑（顶部搜索区）
+
+「已在书架上」的书同样要能改推荐语、作者等，入口放在顶部搜索按钮区，不新增第二个管理页。
+
+| 位置 | 呈现 |
+| --- | --- |
+| 顶部工具区 | `.search-btn` 右侧并列 `.edit-btn`（铅笔图标），`aria-label="编辑书目信息"` |
+| 搜索结果行 | `.result-item` 右侧并排 `.result-edit`（✎），点它只开编辑台、不进阅读页 |
+| 编辑台浮层 | `BookEditor.vue`：左栏书单（可搜索）+ 右栏四字段表单；`Teleport to body` + `position: fixed` |
+| 未保存状态 | dirty 行右侧荧光圆点 `.be-row.dirty`；关闭前 `.be-confirm` 二次确认 |
+| 保存按钮 | 「保存修改（N）」显示本次待落库本数，无改动时禁用 |
+
+- 四字段与导入整理台一致：书名 / 作者 / 归属导航 / 推荐语；归属导航含「未分类」，
+  排除「全部书籍」（它是视图不是容器）。
+- 每本独立草稿，切书不丢改动；可连续改多本后一次逐本 `api.books.update` 保存。
+- 保存后只 `store.refreshBooks()` 刷新列表与当前书展示字段，不重置 `pane` / 导航 / 阅读位置；
+  书架信息区的 `.info-reco` 随之即时更新，清空推荐语则整段消失。
+- `PUT /books/:id` 会把手动改过的 `title_source` / `author_source` 标为 `manual`，
+  「重新识别」默认跳过，避免用户改的书名被自动覆盖。
+- 搜索结果行结构：外层 `.result-item` 承载 hover / 选中态，内层保持
+  `<button class="result-row">`（既有回归断言依赖），编辑按钮 `@click.stop`。
+- 编辑台与整理台、导航管理共用同一套浮层视觉：`--app-backdrop` 遮罩 +
+  `--app-panel` 面板 + `.esc-btn` + 底部主按钮 `.app-cut`，不另起一套配色。
+
 ---
 
 ## 06 动效规范
@@ -535,13 +559,14 @@ JS 只保留点击 `emit('select', i)` 与横向拖动 > 40px `emit('step', ±1)
 | 文件 | 职责 |
 | --- | --- |
 | `client/src/styles/tokens.css` | 全部 `--app-*` 令牌与通用类（`.app-label` / `.app-dots` / `.app-cut` / `.app-corners` / `.app-grid-bg`） |
-| `client/src/components/HomePane.vue` | 书架页：纯文本位置面包屑、目录头、宫格 / 横排书脊视图、信息区与当前书索引、底部 dock（宫格 / 书架 / 本地 / 我的）、搜索与概览浮层、管理条「找出重复」 |
+| `client/src/components/HomePane.vue` | 书架页：纯文本位置面包屑、目录头、宫格 / 横排书脊视图、信息区与当前书索引、底部 dock（宫格 / 书架 / 本地 / 我的）、搜索与概览浮层、顶部「编辑书目」入口、搜索结果行行内编辑、管理条「找出重复」 |
 | `client/src/components/BookShelf3D.vue` | 横排书脊书架（可横向滚动视口、等宽等高底部对齐、hover 抬起 20%、当前书标记与自动滚动、首屏无选中、拖动翻书） |
 | `client/src/components/BookCoverGrid.vue` | 书封网格视图（悬停浮出阅读入口） |
 | `client/src/components/SideNav.vue` | 侧栏：发现入口、编号分类、折叠图标态、分类操作条（重命名 / 删除 / 排序）、「导航管理」入口、Teleport 浮层 |
 | `client/src/components/NavManager.vue` | 导航分类集中管理浮层：重命名 / 删除 / 上下移 / 新增、每类书数、默认分类保护、Teleport 到 body |
 | `client/src/components/ImportOrganize.vue` | 批量导入整理台：多选文件后逐本整理书名 / 作者 / 归属导航 / 推荐语，统一归类、追加、移除；内容哈希预检重复行并默认跳过、可「仍要导入」放行 |
-| `client/src/stores/reader.js` | `pane` / `libraryView` 管理页面形态；`applySettings()` 同步 `data-ui`；`importBooks(items)` 批量逐本解析并返回 `{ total, imported, skipped, failed }` |
+| `client/src/components/BookEditor.vue` | 已有书籍信息编辑台：左栏可搜索书单 + 右栏四字段表单，每本独立草稿、连续编辑多本统一保存、dirty 关闭确认、Teleport 到 body |
+| `client/src/stores/reader.js` | `pane` / `libraryView` 管理页面形态；`applySettings()` 同步 `data-ui`；`importBooks(items)` 批量逐本解析并返回 `{ total, imported, skipped, failed }`；`refreshBooks()` 只刷新书库快照与当前书展示字段 |
 | `server/src/routes/books.js` | 导入解析、解析前内容哈希判重（409 + `force`）、启动时存量指纹回填、`/check-duplicates` 与 `/duplicates` |
 | `server/src/db.js` | `books.content_hash` / `books.file_size` 列、普通索引与幂等迁移（存量重复未清理前禁止 UNIQUE） |
 

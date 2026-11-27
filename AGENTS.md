@@ -113,6 +113,7 @@
   可用 `READER_TEST_API` 指向隔离环境）。断言不得写死特定书名、特定 `rendition` 或
   固定章节数上界：PDF 一律 `fixed`、一源页一节可达数百节，目录分「文本章节 / 页面缩略图」
   两种形态；索引上界取书自身 `chapterCount`，允许少量扉页空章（多数章节有正文即可）。
+  `标题非泛化编号` 只对**多章**文档生效：单章且原文无标题的 DOCX 用「第 1 节」兜底是正常结果。
 - **下方切换与当前书联动**：`HomePane` 的 `index` 仍是信息区 / 轮播 / 开卷的唯一来源；
   另设 `activeIndex`（初始 `null` = 陈列态），点击书脊 / 箭头 / ← → / 拖动后与 `index` 同步并
   传给 `BookShelf3D`。对应书加唯一 `.current` 标记（荧光顶条 + 描边、不抬书）与
@@ -144,6 +145,18 @@
 - **推荐语**：`books.recommendation` 由导入整理写入，`cleanBook` / 列表 / 详情 / `PUT /books/:id`
   都要带上；`HomePane` 书架信息区在书名、作者之后用 `.info-reco` 展示（书名后、「开始阅读」
   同一信息区内），空值不渲染。宫格卡片与搜索结果仍只呈现书名 + 作者。
+- **已有书籍信息编辑**：顶部搜索按钮区（`.home-top`）在 `.search-btn` 右侧并列
+  `.edit-btn`（`aria-label="编辑书目信息"`），另在搜索结果行 `.result-item` 内并排
+  `.result-edit`，两处都打开 `BookEditor.vue`（`Teleport to body` + `position: fixed` 浮层）。
+  编辑台左栏书单可搜索、右栏逐本编辑 `title / author / categoryId / recommendation`；
+  每本独立草稿存 `drafts[id]`，可连续改多本后一次保存（`api.books.update`），
+  dirty 行标记 `.be-row.dirty`，关闭前 `.be-confirm` 二次确认。保存后走
+  `store.refreshBooks()` 只刷新列表与当前书展示字段，**禁止用 `store.init()` 或整页刷新**
+  （会把 pane / 导航重置回主页）。`PUT /books/:id` 会把 `title_source` / `author_source`
+  置 `manual`，重新识别默认跳过这些书。
+  搜索结果行外层 `.result-item` 承载 hover / 选中态，内层**仍必须是**
+  `<button class="result-row">`（`tests/home.mjs` 断言依赖），编辑按钮用 `@click.stop`，
+  点它只开编辑台、不进阅读页。专项回归 `tests/book-editor.mjs`，须纳入全套回归。
 - **全局判重（内容哈希）**：唯一判据是上传原始字节的 SHA-256，文件名 / 书名 / 作者 /
   文件大小都不参与判定（实测「清税证明」文件名近似但内容不同，按名字判会误杀）。
   `books.content_hash` / `books.file_size` 由 `/import` 写入，`cleanBook` 带出；

@@ -5,6 +5,7 @@ import { api } from '../api';
 import BookShelf3D from './BookShelf3D.vue';
 import BookCoverGrid from './BookCoverGrid.vue';
 import ImportOrganize from './ImportOrganize.vue';
+import BookEditor from './BookEditor.vue';
 
 const emit = defineEmits(['import', 'home']);
 const store = useReaderStore();
@@ -138,6 +139,21 @@ function confirmOrganize(items) {
   emit('import', items);
 }
 
+// 书目编辑台：给已入库的书补上「推荐语 / 作者 / 书名 / 归属导航」编辑能力。
+// 顶部「编辑书目」按钮打开全部书单；搜索结果行的行内编辑按钮带 id 直接定位。
+const editorOpen = ref(false);
+const editorInitialId = ref(null);
+function openEditor(id = null) {
+  searchOpen.value = false;
+  meOpen.value = false;
+  editorInitialId.value = id || null;
+  editorOpen.value = true;
+}
+async function onEditorSaved(n) {
+  await store.refreshBooks();
+  flash(`已保存 ${n} 本书的信息`);
+}
+
 function openSearch() {
   meOpen.value = false;
   searchOpen.value = true;
@@ -251,8 +267,8 @@ watch(() => `${store.activeCategoryId}|${store.homeNav}`, () => { selected.value
 watch(view, () => { selected.value = []; manage.value = false; confirmOpen.value = false; });
 
 function onKey(e) {
-  // 整理台打开时快捷键全部让给它（它自己处理 ESC / 输入框）
-  if (organizeFiles.value.length) return;
+  // 整理台 / 编辑台打开时快捷键全部让给它们（各自处理 ESC 与输入框）
+  if (organizeFiles.value.length || editorOpen.value) return;
   if (e.key === 'Escape') {
     if (confirmOpen.value) { confirmOpen.value = false; return; }
     if (searchOpen.value) { closeSearch(); return; }
@@ -305,6 +321,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="11" cy="11" r="6.5" />
           <path d="M15.8 15.8 20 20" />
+        </svg>
+      </button>
+      <button
+        class="icon-btn edit-btn"
+        aria-label="编辑书目信息"
+        title="编辑书目信息：修改已有书籍的书名 / 作者 / 分类 / 推荐语"
+        @click="openEditor()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
         </svg>
       </button>
       <label class="home-import" title="批量导入：一次可选多本，先整理再入库">
@@ -513,21 +540,28 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           </div>
 
           <div class="search-results">
-            <button
+            <div
               v-for="(b, i) in results"
               :key="b.id"
-              class="result-row"
+              class="result-item"
               :class="{ on: i === searchIndex }"
               @mouseenter="searchIndex = i"
-              @click="openBook(b)"
             >
-              <span class="result-no">{{ pad(i + 1) }}</span>
-              <span class="result-main">
-                <strong>{{ b.title }}</strong>
-                <small>{{ b.author || '未署名' }}</small>
-              </span>
-              <span class="result-arrow" aria-hidden="true">↗</span>
-            </button>
+              <button class="result-row" @click="openBook(b)">
+                <span class="result-no">{{ pad(i + 1) }}</span>
+                <span class="result-main">
+                  <strong>{{ b.title }}</strong>
+                  <small>{{ b.author || '未署名' }}</small>
+                </span>
+                <span class="result-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button
+                class="result-edit"
+                :aria-label="`编辑《${b.title}》信息`"
+                title="编辑这本书的书名 / 作者 / 分类 / 推荐语"
+                @click.stop="openEditor(b.id)"
+              >✎</button>
+            </div>
             <p v-if="!results.length" class="result-empty">没有匹配的书籍</p>
           </div>
 
@@ -587,6 +621,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       @close="closeOrganize"
       @confirm="confirmOrganize"
     />
+
+    <!-- 书目编辑台：已有书籍的书名 / 作者 / 分类 / 推荐语；Teleport 到 body 避免被 home 容器裁剪 -->
+    <Teleport to="body">
+      <BookEditor
+        v-if="editorOpen"
+        :books="store.books"
+        :categories="store.categories"
+        :initial-id="editorInitialId"
+        @close="editorOpen = false"
+        @saved="onEditorSaved"
+      />
+    </Teleport>
 
     <!-- 批量删除确认 -->
     <Transition name="fade">
@@ -1343,8 +1389,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   overflow-y: auto;
   padding: 6px 0;
 }
+/* 搜索结果行：外层 .result-item 承载 hover / 选中态，内层仍是 <button class="result-row">，
+   右侧并排一个行内「编辑」入口，找到书即可直接改信息（不进入阅读页） */
+.result-item { position: relative; display: flex; align-items: stretch; }
 .result-row {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -1355,8 +1405,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   text-align: left;
   cursor: pointer;
 }
-.result-row:hover,
-.result-row.on { background: var(--app-panel-soft); border-left-color: var(--app-accent); }
+.result-item:hover .result-row,
+.result-item.on .result-row { background: var(--app-panel-soft); border-left-color: var(--app-accent); }
+.result-edit {
+  flex: 0 0 42px;
+  border: 0;
+  border-left: 1px solid var(--app-line);
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.result-item:hover .result-edit,
+.result-item.on .result-edit { background: var(--app-panel-soft); }
+.result-edit:hover,
+.result-edit:focus-visible { color: var(--app-accent-strong); background: var(--app-panel) !important; }
 .result-no {
   font-family: var(--app-mono);
   font-size: var(--app-fs-micro);
@@ -1380,7 +1444,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   color: var(--app-muted);
 }
 .result-arrow { color: var(--app-dim); font-size: 13px; }
-.result-row:hover .result-arrow { color: var(--app-accent-strong); }
+.result-item:hover .result-arrow,
+.result-item.on .result-arrow { color: var(--app-accent-strong); }
 .result-empty {
   margin: 0;
   padding: 34px 18px;
