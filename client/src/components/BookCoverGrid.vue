@@ -63,6 +63,7 @@ function progressOf(book) {
   background: transparent;
   text-align: left;
   cursor: pointer;
+  container-type: inline-size;
   animation: app-reveal 0.5s var(--app-ease-out) both;
 }
 .cover-card:nth-child(2) { animation-delay: 0.04s; }
@@ -151,19 +152,26 @@ function progressOf(book) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 9px 13px;
+  gap: 10px;
+  padding: 11px 14px;
   background: var(--app-accent);
   color: var(--app-accent-ink);
   font-family: var(--app-mono);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  /* 按封面宽度等比缩放：≤148px 封面 11.5px，≥215px 封面封顶 13.5px */
+  font-size: clamp(11.5px, 6.3cqw, 13.5px);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  line-height: 1.1;
   opacity: 0;
   transform: translateY(100%);
   transition: opacity 0.24s var(--app-ease), transform 0.28s var(--app-ease-out);
 }
-.face-open i { font-style: normal; font-size: 12px; }
+.face-open i {
+  font-style: normal;
+  font-size: 16px;
+  line-height: 1;
+  transform: translateY(-0.5px);
+}
 .cover-card:hover .face-open,
 .cover-card:focus-visible .face-open { opacity: 1; transform: translateY(0); }
 .cover-card:hover .face-mark,
@@ -208,5 +216,7 @@ function progressOf(book) {
   .cover-face { padding: 12px 12px 12px 18px; }
   .face-title { font-size: 17px; }
   .card-title { font-size: 13px; }
+  .face-open { padding: 10px 12px; }
+  .face-open i { font-size: 13.5px; }
 }
 </style>
