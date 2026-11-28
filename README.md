@@ -143,6 +143,21 @@ SQLite 单写者，只能单实例运行。
 完整步骤（VPS + Docker、裸 Node + PM2 + Nginx + HTTPS、内网穿透、备份迁移、常见故障）
 见 [`docs/deploy.md`](docs/deploy.md)。
 
+### 本地单机版（双击即用）
+
+不想开终端、也不想本机装 Node 的话，打成「一个文件夹 + 两个双击脚本」：
+
+```bash
+node scripts/package-local.mjs                     # 输出到桌面 \书斋-本地版
+node scripts/package-local.mjs --no-data           # 空书库，不带现有藏书
+node scripts/package-local.mjs --out D:/tmp/pkg --port 4200
+```
+
+产物里内置 Node 22 运行时（`runtime/node.exe`）、服务端、前端产物与书库快照，
+双击「启动.vbs」后台起服务并自动打开 `http://127.0.0.1:4100/`，双击「停止.vbs」关掉；
+`.vbs` 被安全软件拦下时改用「启动-备用.cmd」看报错。整个目录可改名、可搬盘、可拷到 U 盘，
+自带走 `data/` 即完整备份。书库用 SQLite 的 backup 接口做一致性快照，不会拷到半个 WAL。
+
 ## 技术栈
 
 | 层 | 选型 |
@@ -171,6 +186,7 @@ reader/
 │       ├── services/           格式嗅探、解析、元数据、分块、目录、文本解码
 │       └── db.js               表结构与幂等迁移
 ├── tests/                      Playwright 回归脚本 + 样本生成
+├── scripts/                    打包工具：package-local.mjs（桌面单机版）+ local/ 启动模板
 ├── docs/                       设计系统、格式方案、PDF 渲染、元数据、排版、部署
 ├── deploy/                     nginx.conf / PM2 配置
 ├── Dockerfile                  单镜像：前端构建 + 后端 + 健康检查
