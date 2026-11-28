@@ -1,44 +1,73 @@
 # 书斋 · reader
 
-> 本地优先的多格式电子书阅读器：拖进文件就是一本能读的书。
+> 本地优先的多格式电子书阅读器。把文件拖进来，它就变成书架上的一本。
 
 ![version](https://img.shields.io/badge/version-1.1.1-53ff18?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-black?style=flat-square)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2020-2f9c09?style=flat-square)
 ![vue](https://img.shields.io/badge/vue-3.5-42b883?style=flat-square)
 
-一次导入，服务端把 PDF / EPUB / Word / PPT / 纯文本统一归一成「章节 + 块模型」，
-前端只认三种阅读形态（重排 / 固定页 / 幻灯片），因此同一套目录、主题、字号、
-栏宽、进度记忆可以服务所有格式，而不是每种文件各写一个阅读器。
+书斋是一台跑在自己电脑上的阅读器。PDF、EPUB、Word、PPT、Markdown、纯文本都能导入，
+导入时统一归一成「章节 + 块模型」，于是目录、主题、字号、栏宽、进度记忆对所有格式
+一视同仁——而不是每种文件各配一个凑合的阅读器。
 
-![发现页](docs/screenshots/01-discover.png)
+书库就是一个 SQLite 文件，不上传、不联网、不需要账号。整个应用一个进程一个端口，
+`npm start` 就能用，也可以塞进 Docker 挂在 NAS 或小主机上。
 
-## 功能
+![发现页：横排书脊陈列](docs/screenshots/01-discover.png)
 
-- **多格式导入**：PDF、EPUB 2/3、DOCX、PPTX、TXT、Markdown；扩展名只作提示，
-  真正判定看文件魔数（把 `.docx` 改名成 `.txt` 也能正确识别）。
-- **导入整理台**：一次多选，先整理再解析——逐本精简书名、填作者、选归属导航、
-  写推荐语，支持统一归类 / 追加文件 / 移除；确认后才落库。
-- **内容判重**：按上传原始字节的 `SHA-256` 判重，命中直接跳过并给出「已存在：《X》」，
-  也可显式「仍要导入」放行；书架里另有「找出重复」批量定位存量副本。
-- **两套书架版式**：横排书脊（可横向滚动、悬停抬起、陈列态无缝循环）与书封宫格，
-  切换只改版式，不改导航归属。
-- **阅读器四形态**：重排正文、固定页 PDF、双页、幻灯片；四套主题、字号 / 栏宽 /
-  页边距可调，目录侧栏、页眉页脚、进度记忆、沉浸模式一应俱全。
-- **书目编辑台**：按当前导航范围筛选书单，连续编辑多本后统一保存，保存后书架
-  自动定位到刚改过的那本书。
-- **分类与导航管理**：左下角「管理」浮层里集中新建 / 重命名 / 删除 / 上下移，每类显示书数，
-  默认分类受保护；导航行本身是纯选择按钮，不带行内操作菜单。
-- **站点标识**：同一个「管理」浮层里可改站点名称与图标，实时同步到侧栏品牌、
-  浏览器标题和 favicon；图标自动裁成 128×128 方形，随书库数据一起备份。
+## 能做什么
+
+### 导入
+
+- **六种格式**：PDF、EPUB 2/3、DOCX、PPTX、TXT、Markdown。扩展名只作提示，
+  真正判定看文件魔数，把 `.docx` 改名成 `.txt` 也能正确识别。
+- **导入整理台**：一次多选，先整理再解析——逐本精简书名、填作者、选归属分类、写推荐语，
+  支持统一归类 / 追加文件 / 移除，确认后才落库。
+- **内容判重**：按原始字节的 `SHA-256` 判重，命中直接跳过并提示「已存在：《X》」，
+  也可以显式放行；书架里另有「找出重复」批量定位存量副本。
+- **自动识别书名与作者**：从文件名与内嵌元数据推断，脏值（`Administrator`、乱码路径）
+  会被过滤掉；识别不准时顶栏有「重新识别」，手动改过的书名默认不会被覆盖。
+
+### 书架
+
+- **两套版式**：横排书脊（等宽等高、底部对齐、书多时无缝循环）与书封宫格，
+  切换只改摆法，不动书的归属。
+- **悬停只抬一本书**：指针落在哪本就只有哪本抬起并亮起描边，相邻书保持原位，
+  不给整排书加无谓的抖动。
+- **批量管理**：宫格右上角进「管理」，多选后可批量删除或移动到别的分类。
+- **搜索**：顶栏搜索框，或直接按 `/`，按书名、作者、文件名检索整个书库。
+- **书库概览**：底部「我的」里看藏书 / 分类 / 在读 / 章节四个数字，顺手切阅读主题。
+
+### 阅读
+
+- **四种形态**：重排正文（分页 / 滚动 / 双页）、PDF 原页渲染、PPTX 幻灯片舞台。
+- **四套主题**：护眼、雅黑、夜间、羊皮纸；主题只作用于阅读区，界面跟随明暗自动切换。
+- **排版可调**：字号、行距、栏宽、页边距都能改，正文按度量限宽居中，长行不横穿整屏。
+- **目录与进度**：整列目录侧栏随阅读位置高亮，进度按章记忆，退出再进接着读。
+- **沉浸模式**：向下滚动时顶栏、底栏、侧栏一起淡出，鼠标回到顶部再浮现。
+- **PDF 中文**：自带 CMap 与标准字体资源，中文 PDF 不缺字、不空白。
+
+### 书目与导航
+
+- **书目编辑台**：按当前导航范围列出书单，连续编辑多本后统一保存，
+  保存后书架自动定位到刚改过的那本。
+- **分类管理**：只从侧栏左下角「管理」进，新建 / 重命名 / 删除 / 上下移都在一个浮层里，
+  每类显示书数，默认分类受保护。导航行本身是纯选择按钮，没有行内菜单。
+- **站点标识**：同一个浮层里改站点名称与图标，实时同步到侧栏品牌、浏览器标题和 favicon；
+  图标自动裁成 128×128 方形，随书库数据一起备份。
 
 | 宫格版式 | 阅读页 |
 | --- | --- |
-| ![宫格](docs/screenshots/02-grid.png) | ![阅读页](docs/screenshots/03-reading.png) |
+| ![宫格版式](docs/screenshots/02-grid.png) | ![阅读页](docs/screenshots/03-reading.png) |
 
-| 书目编辑台 |
+| 书目编辑台：按当前范围连续改多本，最后统一保存 |
 | --- |
-| ![编辑台](docs/screenshots/04-editor.png) |
+| ![书目编辑台](docs/screenshots/04-editor.png) |
+
+| 导航管理：分类增删改序，以及站点名称与图标 |
+| --- |
+| ![导航管理](docs/screenshots/05-manage.png) |
 
 ## 支持格式
 
@@ -46,53 +75,43 @@
 | --- | --- | --- | --- |
 | 纯文本 | `.txt` | 编码探测（UTF-8 / GB18030 / Big5 / UTF-16）→ 章节切分 | 重排 |
 | Markdown | `.md` `.markdown` | 转块模型，保留标题 / 列表 / 代码 / 图片 | 重排 |
-| EPUB | `.epub` | 解包 → OPF/NAV → 逐节消毒 XHTML → 块模型 | 重排（固定版式 EPUB 例外） |
+| EPUB | `.epub` | 解包 → OPF / NAV → 逐节消毒 XHTML → 块模型 | 重排（固定版式 EPUB 例外） |
 | Word | `.docx` | mammoth 转语义 HTML → 块模型 | 重排 |
-| PDF | `.pdf` | 读书签 / 页数 / 元数据 → 一律原页渲染（pdf.js） | 固定页 |
-| PowerPoint | `.pptx` | 导入时预渲染为 HTML/SVG 幻灯片 | 幻灯片 |
+| PDF | `.pdf` | 读书签 / 页数 / 元数据 → 原页渲染（pdf.js） | 固定页 |
+| PowerPoint | `.pptx` | 导入时预渲染为 HTML / SVG 幻灯片 | 幻灯片 |
 
-旧版 `.doc` `.ppt`、`.mobi` `.azw3` 需要先用外部工具转换（LibreOffice / calibre），
+旧版 `.doc` `.ppt` 与 `.mobi` `.azw3` 需要先用外部工具（LibreOffice / calibre）转换；
 扫描版 PDF 走原页渲染，不做 OCR。
-
-## 技术栈
-
-| 层 | 选型 |
-| --- | --- |
-| 前端 | Vue 3、Vite 6、Pinia（无路由，导航由状态驱动） |
-| 后端 | Express 4、better-sqlite3（单文件 SQLite） |
-| 解析 | pdfjs-dist、pdf-parse、mammoth、jszip + cheerio、markdown-it、iconv-lite + chardet、@mesha/pptxjs |
-| 安全 | sanitize-html（正文 HTML 一律服务端消毒，前端不 `v-html` 未消毒内容） |
-| 测试 | Playwright Core（复用系统 Chrome / Edge） |
 
 ## 快速开始
 
-要求 Node.js ≥ 20（推荐 22）。
+需要 Node.js ≥ 20（推荐 22）。
 
 ```bash
-git clone <your-repo-url> reader
+git clone https://github.com/appkr-cn/reader.git
 cd reader
 
 npm install                     # 根目录：并发启动脚本
-npm install --prefix server     # 后端依赖（better-sqlite3 为原生模块）
+npm install --prefix server     # 后端依赖（better-sqlite3 是原生模块）
 npm install --prefix client     # 前端依赖
 
-npm run dev                     # 后端 3001 + 前端 5173 一起启动
+npm run dev                     # 后端 3001 + 前端 5173 一起起
 ```
 
-打开 <http://127.0.0.1:5173/>，点右上角「导入」即可添加第一本书。
+打开 <http://127.0.0.1:5173/>，点右上角「导入」或底部的「本地」，选几本书进来。
 
-生产模式：`npm run build` 后 `npm start`，后端会直接托管 `client/dist`，
-只需访问 <http://127.0.0.1:3001/>。
+生产模式：`npm run build` 之后 `npm start`，后端直接托管 `client/dist`，
+只需要访问 <http://127.0.0.1:3001/>。
 
-### 数据与配置
+## 数据与配置
 
-书库、原始文件和缓存默认落在 `server/data/`（已在 `.gitignore` 中排除）：
+书库、原始文件和解析缓存默认落在 `server/data/`（已在 `.gitignore` 里排除）：
 
 ```
 server/data/
-├── reader.db        SQLite：书籍、分类、设置、章节缓存索引
+├── reader.db        SQLite：书籍、分类、设置、章节索引
 ├── uploads/         原始上传文件（<id>.<format>）
-└── cache/           PPTX 预渲染产物、EPUB/DOCX 抽出的图片
+└── cache/           PPTX 预渲染产物、EPUB / DOCX 抽出的图片
 ```
 
 | 环境变量 | 默认值 | 说明 |
@@ -100,35 +119,46 @@ server/data/
 | `PORT` | `3001` | 后端端口 |
 | `READER_DB_PATH` | `server/data/reader.db` | SQLite 文件路径 |
 | `READER_DATA_DIR` | `server/data` | 上传与缓存根目录 |
-| `READER_API_TARGET` | `http://127.0.0.1:3001` | Vite 开发代理的 API 目标 |
+| `READER_API_TARGET` | `http://127.0.0.1:3001` | Vite 开发代理指向的后端 |
+
+备份就是拷走 `server/data/` 整个目录；站点图标存在 `settings` 表里，所以换机器只带这个目录就够了。
 
 ## 部署上线
 
-构建产物由后端一起托管，线上只需一个进程、一个端口（3001），**不需要单独的前端服务器**。
+构建产物由后端一起托管，线上只有一个进程、一个端口，不需要另起前端服务器。
 
 ```bash
 # 本机 / 局域网
 npm run build && npm start            # 打开 http://<本机IP>:3001/
 
-# 有 Docker 的服务器
-docker compose up -d --build          # 数据在命名卷 reader-data 的 /data 下
+# 有 Docker 的机器
+docker compose up -d --build          # 数据落在命名卷 reader-data 的 /data
 ```
 
-仓库已备好 `Dockerfile`、`docker-compose.yml`、`deploy/nginx.conf`（含 300MB 上传与超时配置）、
-`deploy/ecosystem.config.cjs`（PM2 单实例守护）。
+仓库里备好了 `Dockerfile`、`docker-compose.yml`、`deploy/nginx.conf`（含 300MB 上传与超时配置）、
+`deploy/ecosystem.config.cjs`（PM2 单实例守护）。三点必须注意：`server/data`（容器里的 `/data`）
+必须持久化；应用没有登录体系，放公网前务必在反代层加 Basic Auth 或限制内网访问；
+SQLite 单写者，只能单实例运行。
 
-三点必须注意：书库是本地 SQLite，`server/data`（或容器 `/data`）必须持久化；
-应用没有登录体系，放公网前请加一层 Basic Auth；SQLite 单写者，只能单实例运行。
-
-完整步骤（VPS + Docker / 裸 Node + PM2 + Nginx + HTTPS / 内网穿透、备份迁移、常见故障）
+完整步骤（VPS + Docker、裸 Node + PM2 + Nginx + HTTPS、内网穿透、备份迁移、常见故障）
 见 [`docs/deploy.md`](docs/deploy.md)。
+
+## 技术栈
+
+| 层 | 选型 |
+| --- | --- |
+| 前端 | Vue 3 + Vite 6 + Pinia（无路由，导航由状态驱动） |
+| 后端 | Express 4 + better-sqlite3（单文件 SQLite） |
+| 解析 | pdfjs-dist、pdf-parse、mammoth、jszip + cheerio、markdown-it、iconv-lite + chardet、@mesha/pptxjs |
+| 安全 | sanitize-html：正文 HTML 一律服务端消毒，前端不渲染未消毒内容 |
+| 测试 | Playwright Core（复用系统已装的 Chrome / Edge，不下载浏览器） |
 
 ## 目录结构
 
 ```
 reader/
 ├── client/                     Vue 3 + Vite 前端
-│   ├── public/                 favicon、设计令牌预览页
+│   ├── public/                 favicon
 │   └── src/
 │       ├── api/                后端接口封装
 │       ├── components/         书架、阅读面板、编辑台、导入整理台、导航管理
@@ -164,27 +194,22 @@ reader/
 | `PUT` | `/api/books/:id` | 更新书名 / 作者 / 分类 / 推荐语 |
 | `PUT` | `/api/books/:id/progress` | 保存阅读进度 |
 | `POST` | `/api/books/reidentify` | 重新识别元数据（`force` 才覆盖手动修改） |
-| `DELETE` | `/api/books/:id` | 删除书籍与文件 |
-| `GET/POST/PUT/DELETE` | `/api/categories` | 分类增改删与 `reorder` 排序 |
-| `GET/PUT` | `/api/settings` | 阅读设置（主题、字号、栏宽等） |
+| `POST` | `/api/books/batch` | 批量删除或改归属（`action: delete / move`） |
+| `DELETE` | `/api/books/:id` | 删除书籍、原文件与解析缓存 |
+| `GET/POST/PUT/DELETE` | `/api/categories` | 分类增改删，另有 `PUT /api/categories/reorder` 排序 |
+| `GET/PUT` | `/api/settings` | 阅读设置与站点标识 |
 
-## 测试
+## 回归测试
 
-回归用 `playwright-core` 驱动系统已安装的 Chrome / Edge（不下载浏览器）。
-若自动探测失败，用 `READER_BROWSER` 指向浏览器可执行文件：
-
-```bash
-export READER_BROWSER="/path/to/chrome"   # Windows: C:/Program Files/.../chrome.exe
-```
-
-脚本默认要求显式指定隔离环境，不会误打生产数据：
+23 个 Playwright 脚本、787 条断言，覆盖导入 → 阅读 → 书架 → 管理全链路。
+脚本强制要求显式指定隔离环境，不会误打生产数据。
 
 ```bash
 # 1) 隔离后端：独立的库与数据目录
 PORT=3102 READER_DB_PATH=/tmp/reader/reader.db READER_DATA_DIR=/tmp/reader/data \
   node server/src/index.js
 
-# 2) 隔离前端：代理指向隔离后端
+# 2) 隔离前端：API 代理指向隔离后端
 READER_API_TARGET=http://127.0.0.1:3102 \
   npm run dev --prefix client -- --port 5175
 
@@ -196,29 +221,27 @@ export READER_DATA_DIR=/tmp/reader/data
 node tests/e2e.mjs
 ```
 
-> 跑全套前请先清空隔离库：`e2e.mjs` 依赖「空库空态」，
-> `motion-effects.mjs` 结束时会把库恢复成 18 本。
-
 | 脚本 | 覆盖 |
 | --- | --- |
-| `e2e` `home` `manage` `nav` | 导入 → 阅读 → 进度、书架交互、书籍管理、分类导航 |
-| `reading-v2` `reading-scroll` `pdf-kind` | 四种阅读形态、翻页回页首、PDF 原页渲染 |
+| `e2e` `home` `manage` `nav` `nav-manager` | 导入 → 阅读 → 进度、书架交互、书籍管理、分类导航与管理浮层 |
+| `reading-v2` `reading-scroll` `pdf-kind` `layout` `toc` | 四种阅读形态、翻页回页首、PDF 原页渲染、正文版式、目录生成 |
 | `import-quality` `import-stay` `formats` `documents` `metadata` | 解析质量、导入后留在原页、各格式样本、元数据识别 |
-| `view-switch` `shelf-lift` `motion-effects` | 版式切换、书架 V5 几何契约、动效与循环 |
-| `import-organize` `nav-manager` `dedupe` `book-editor` | 导入整理台、导航管理、内容判重、书目编辑台 |
-| `layout` `toc` | 只读结构诊断（正文版式 / 目录生成） |
+| `view-switch` `shelf-lift` `motion-effects` `popover` `site-brand` | 版式切换、书架几何契约、动效与循环、浮层开合、站点标识 |
+| `import-organize` `dedupe` `book-editor` | 导入整理台、内容判重、书目编辑台 |
 
-`tests/make-samples.mjs` 可在无外部素材时重建 DOCX / EPUB / Markdown 样本。
-
-需要真实 PDF 的四个脚本（`reading-v2` / `reading-scroll` / `pdf-kind` / `import-quality`）
-用 `READER_SAMPLE_DIR` 指向自备样本目录（文件名见各脚本顶部）；未设置或文件缺失时
-输出 `SKIP` 并退出 0，不会在别人的机器上报「伪失败」：
+浏览器自动探测失败时，用 `READER_BROWSER` 指向可执行文件：
 
 ```bash
-export READER_SAMPLE_DIR="$HOME/Downloads/reader-samples"
+export READER_BROWSER="/path/to/chrome"   # Windows: C:/Program Files/.../chrome.exe
 ```
 
-## 设计文档
+需要真实 PDF 的四个脚本（`reading-v2` / `reading-scroll` / `pdf-kind` / `import-quality`）
+用 `READER_SAMPLE_DIR` 指向自备样本目录；未设置或文件缺失时输出 `SKIP` 并退出 0，
+不会在别人的机器上报「伪失败」。`tests/make-samples.mjs` 可在无素材时重建 DOCX / EPUB / Markdown 样本。
+
+> 跑全套前先清空隔离库：`e2e.mjs` 依赖空库空态，`motion-effects.mjs` 会把库恢复成 18 本。
+
+## 文档
 
 | 文档 | 内容 |
 | --- | --- |
@@ -227,18 +250,17 @@ export READER_SAMPLE_DIR="$HOME/Downloads/reader-samples"
 | [`docs/pdf-rendering.md`](docs/pdf-rendering.md) | PDF 原页渲染与中文 CMap / 字体资源 |
 | [`docs/metadata.md`](docs/metadata.md) | 书名 / 作者识别规则 |
 | [`docs/typography.md`](docs/typography.md) | 正文排版、分页与度量 |
-| [`docs/deploy.md`](docs/deploy.md) | 部署上线：Docker / PM2 + Nginx + HTTPS、备份迁移、故障排查 |
-| [`CHANGELOG.md`](CHANGELOG.md) | 版本记录：每个版本改了什么，以及打版时怎么判定版本位 |
-| [`AGENTS.md`](AGENTS.md) | 硬性契约（导航解耦、按需加载正文、书架几何、判重规则等） |
+| [`docs/deploy.md`](docs/deploy.md) | 部署上线、备份迁移、故障排查 |
+| [`CHANGELOG.md`](CHANGELOG.md) | 每个版本改了什么，以及打版时怎么判定版本位 |
+| [`AGENTS.md`](AGENTS.md) | 硬性契约：导航解耦、按需加载正文、书架几何、判重规则等 |
 
 ## 已知限制
 
-- 单机单用户定位下，接口与数据表以「够用且稳定」为准，升级前先备份 `server/data`。
-- 单机单用户：没有账号体系与云同步，数据只在本机 SQLite。
-- 判重只认内容哈希——同一本书的不同版本（内容不同）会并存，这符合预期。
-- EPUB / DOCX 重排会丢弃原版式（页眉页脚、文本框、浮动图片）；
-  PDF 与 PPTX 保留原貌。
+- 单机单用户定位：没有账号体系与云同步，数据只在本机 SQLite；升级前先备份 `server/data`。
+- 判重只认内容哈希，同一本书的不同版本（内容不同）会并存，这是预期行为。
+- EPUB / DOCX 重排会丢弃原版式（页眉页脚、文本框、浮动图片）；PDF 与 PPTX 保留原貌。
 - 扫描版 PDF 需要先做 OCR，本工具不做文字识别。
+- 没有移动端专门适配，窄屏可用但体验以桌面为主。
 
 ## 许可
 
