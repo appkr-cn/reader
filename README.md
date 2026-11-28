@@ -2,7 +2,7 @@
 
 > 本地优先的多格式电子书阅读器：拖进文件就是一本能读的书。
 
-![version](https://img.shields.io/badge/version-1.1.0--beta.4-53ff18?style=flat-square)
+![version](https://img.shields.io/badge/version-1.1.0--beta.5-53ff18?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-black?style=flat-square)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2020-2f9c09?style=flat-square)
 ![vue](https://img.shields.io/badge/vue-3.5-42b883?style=flat-square)

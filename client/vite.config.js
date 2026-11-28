@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const apiTarget = process.env.READER_API_TARGET || 'http://127.0.0.1:3001';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pdfjsRoot = path.resolve(here, 'node_modules/pdfjs-dist');
-// 版本号单一数据源：根 package.json；阶段名从预发布标识推导（1.1.0-beta.4 -> BETA）
+// 版本号单一数据源：根 package.json；阶段名从预发布标识推导（1.1.0-beta.5 -> BETA）
 const rootPkg = JSON.parse(fs.readFileSync(path.resolve(here, '..', 'package.json'), 'utf8'));
 const appVersion = rootPkg.version;
 const appStage = (appVersion.split('-')[1] || 'stable').split('.')[0].toUpperCase();
