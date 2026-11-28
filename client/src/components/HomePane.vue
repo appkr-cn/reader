@@ -434,12 +434,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
             <div v-if="current" class="book-info app-reveal">
               <div class="info-main">
                 <p class="info-kicker app-label">NO.{{ pad3(index + 1) }}</p>
-                <h3 class="info-title">{{ current.title }}</h3>
+                <!-- 书名 + 推荐语同一行：书名在前、推荐语紧随其后（过长各自截断，悬停可看全文） -->
+                <div class="info-head">
+                  <h3 class="info-title">{{ current.title }}</h3>
+                  <p
+                    v-if="current.recommendation"
+                    class="info-reco"
+                    :title="current.recommendation"
+                  >
+                    <span class="reco-mark" aria-hidden="true">“</span>{{ current.recommendation }}
+                  </p>
+                </div>
                 <p class="info-meta">{{ current.author || '未署名' }}</p>
-                <!-- 导入整理时填写的推荐语：紧跟书名、落在「开始阅读」这一信息区内 -->
-                <p v-if="current.recommendation" class="info-reco">
-                  <span class="reco-mark" aria-hidden="true">“</span>{{ current.recommendation }}
-                </p>
               </div>
               <button class="open-btn app-cut" @click="openBook(current)">
                 <span>{{ currentProgress > 0 ? '继续阅读' : '开始阅读' }}</span>
@@ -1059,22 +1065,33 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .info-meta i { width: 2px; height: 2px; background: currentColor; border-radius: 50%; }
 .info-meta .status { color: var(--app-muted); }
 .info-meta .status.reading { color: var(--app-accent-strong); }
-/* 推荐语：书名 / 作者之下的引文行，属于「开始阅读」信息区，不额外开卡片 */
+/* 书名行：书名 + 紧随其后的推荐语，同一基线排布；两者都允许收缩截断，避免长书名挤掉推荐语 */
+.info-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.info-head .info-title { flex: 0 1 auto; min-width: 0; }
+/* 推荐语：书名右侧的引文行，属于「开始阅读」信息区，不额外开卡片 */
 .info-reco {
-  margin: 10px 0 0;
-  padding: 4px 0 4px 14px;
-  border-left: 2px solid var(--app-accent-strong);
-  max-width: 620px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(52%, 420px);
+  margin: 0;
+  padding: 0;
   font-family: var(--app-serif);
   font-size: var(--app-fs-desc);
-  line-height: 1.7;
+  line-height: 1.4;
   color: var(--app-muted);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .reco-mark {
-  margin-right: 3px;
+  margin-right: 2px;
   font-family: var(--app-serif);
-  font-size: 18px;
+  font-size: 15px;
   line-height: 1;
   color: var(--app-accent-strong);
   opacity: 0.7;
@@ -1620,6 +1637,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   .sec-title { font-size: 23px; }
   .sec-tip { display: none; }
   .book-info { flex-direction: column; align-items: stretch; gap: 16px; }
+  /* 窄屏放不下同行时，推荐语换到书名下方，仍紧贴书名 */
+  .info-head { flex-wrap: wrap; gap: 6px 12px; }
+  .info-reco { max-width: 100%; }
   .open-btn { justify-content: center; }
   .home-stats { gap: 20px; flex-wrap: wrap; }
   .stats-note { display: none; }

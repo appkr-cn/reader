@@ -166,8 +166,8 @@ async function main() {
     !!mq && mq.rowCount === 2 && mq.ghostCount === N,
     `rows=${mq?.rowCount} ghosts=${mq?.ghostCount}`);
   check('C3 ghost 不污染 .shelf-book 计数', !!mq && mq.bookCount === N, String(mq?.bookCount));
-  check('C4 ghost 不进 a11y 树、不可交互',
-    !!mq && mq.ghostAriaHidden === 'true' && mq.ghostInert && mq.ghostPointer === 'none',
+  check('C4 副本不进 a11y 树，但可悬停 / 可点选（不再是 inert + pointer-events:none）',
+    !!mq && mq.ghostAriaHidden === 'true' && !mq.ghostInert && mq.ghostPointer === 'auto',
     `${mq?.ghostAriaHidden} / inert=${mq?.ghostInert} / ${mq?.ghostPointer}`);
   check('C5 ghost 行书脊材质与真实行一致（接缝无色差）',
     !!mq && mq.spineBgSame && mq.spineTextSame,
@@ -213,18 +213,19 @@ async function main() {
     const e = els[3];
     const cs = getComputedStyle(e);
     const sp = getComputedStyle(e.querySelector('.spine'));
+    // 抬起挂在内层 .spine 上：按钮盒子固定不动，书底 hover 才不会自激抖动
     const info = els.map(x => {
-      const s = getComputedStyle(x);
+      const s = getComputedStyle(x.querySelector('.spine'));
       return { ty: (() => {
         const m = s.transform.match(/matrix\(([^)]+)\)/);
         return m ? Number(m[1].split(',')[5]) : 0;
-      })(), h: x.getBoundingClientRect().height };
+      })(), h: x.getBoundingClientRect().height, boxTy: getComputedStyle(x).transform };
     });
     return {
       ty: info[3].ty,
       h: info[3].h,
       info,
-      shadow: cs.boxShadow,
+      buttonTy: info[3].boxTy,
       spineShadow: sp.boxShadow,
       spineBorder: sp.borderColor,
     };
@@ -239,11 +240,36 @@ async function main() {
       && Math.abs(pct(0) + 2.5) <= 1 && Math.abs(pct(6) + 2.5) <= 1
       && hv.info.slice(7).every(x => x.ty === 0);
   })(), hv.info.map((x, i) => `${i}:${x.ty.toFixed(1)}`).join(' '));
-  check('E2 hover 叠加荧光描边（--app-accent-line）',
-    /47,\s*156,\s*9/.test(hv.shadow), hv.shadow.slice(0, 160));
+  check('E2 hover 叠加荧光描边 / 投影（--app-accent-line），且挂在书脊上随书抬起',
+    /47,\s*156,\s*9/.test(hv.spineShadow), hv.spineShadow.slice(0, 160));
+  check('E2b 抬起只作用于书脊：按钮盒子不动（书底不会因盒子抬走而丢 hover）',
+    hv.buttonTy === 'none' || /matrix\(1, 0, 0, 1, 0, 0\)/.test(hv.buttonTy), String(hv.buttonTy));
   check('E3 hover 书脊顶部高光取 --app-accent',
     /83,\s*255,\s*24/.test(hv.spineShadow) && /47,\s*156,\s*9/.test(hv.spineBorder),
     `shadow=${hv.spineShadow.slice(0, 120)} border=${hv.spineBorder}`);
+
+  // 指针停在书底 3px 内：抬起高度 48px 远大于这段距离，若盒子跟着抬就会
+  // 「抬起 → 指针落到书外 → 落下 → 再抬起」无限自激；盒子固定时位移应稳定不动。
+  const bottomAnchor = await page.evaluate(() => {
+    const b = document.querySelectorAll('.shelf-book')[3];
+    const r = b.getBoundingClientRect();
+    return { x: r.left + r.width / 2, bottom: r.bottom, h: r.height };
+  });
+  await page.mouse.move(bottomAnchor.x, bottomAnchor.bottom - 3);
+  await page.waitForTimeout(340);
+  const bottomSamples = [];
+  for (let k = 0; k < 6; k++) {
+    bottomSamples.push(await page.evaluate(() => {
+      const s = getComputedStyle(document.querySelectorAll('.shelf-book')[3].querySelector('.spine')).transform;
+      const m = s.match(/matrix\(([^)]+)\)/);
+      return m ? Number(m[1].split(',')[5]) : 0;
+    }));
+    await page.waitForTimeout(80);
+  }
+  check('E6 指针停在书底时抬起稳定（不自激抖动）',
+    bottomSamples.every(v => Math.abs(v - bottomSamples[0]) < 0.6)
+      && Math.abs(bottomSamples[0] + 0.2 * bottomAnchor.h) < 3,
+    `${bottomSamples.map(v => v.toFixed(1)).join(' ')} / 期望 ${(-0.2 * bottomAnchor.h).toFixed(1)}`);
 
   await page.mouse.move(4, 4);
   await page.waitForTimeout(360);
@@ -303,6 +329,89 @@ async function main() {
     again.sl === anchor.sl && Math.abs(again.left - anchor.left) <= 1,
     JSON.stringify({ anchor, again }));
 
+  // ---------- G. 循环接续出来的副本：与真实书同样的 hover / 波浪 / 点选 ----------
+  // 单独的页面：前面的用例已经选中过书，activeIndex != null 时循环是暂停的。
+  const pGhost = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  attach(pGhost);
+  await pGhost.addInitScript(fakeHuman);
+  await pGhost.goto(BASE, { waitUntil: 'networkidle' });
+  await pGhost.waitForSelector('.shelf-book', { timeout: 10000 });
+  // 等副本行里有书真正滚进视野（视口之外时无从悬停）
+  await pGhost.waitForFunction(() => {
+    const vp = document.querySelector('.shelf-viewport')?.getBoundingClientRect();
+    if (!vp) return false;
+    return [...document.querySelectorAll('.shelf-ghost')].some(g => {
+      const r = g.getBoundingClientRect();
+      return r.width > 20 && r.left > vp.left + 60 && r.right < vp.right - 60;
+    });
+  }, null, { timeout: 45000 });
+
+  const ghostTarget = await pGhost.evaluate(() => {
+    const vp = document.querySelector('.shelf-viewport').getBoundingClientRect();
+    const ghosts = [...document.querySelectorAll('.shelf-ghost')];
+    const i = ghosts.findIndex(g => {
+      const r = g.getBoundingClientRect();
+      return r.width > 20 && r.left > vp.left + 60 && r.right < vp.right - 60;
+    });
+    const r = ghosts[i].getBoundingClientRect();
+    return {
+      i,
+      x: r.left + r.width / 2,
+      y: r.top + r.height * 0.5,
+      title: ghosts[i].querySelector('.spine-title').textContent.trim(),
+    };
+  });
+
+  // 用坐标进入而不是 locator.hover()：书还在循环位移，Playwright 会一直等 stable
+  await pGhost.mouse.move(ghostTarget.x, ghostTarget.y);
+  await pGhost.waitForTimeout(380);
+  const ghostHover = await pGhost.evaluate((i) => {
+    const spineTy = (el) => {
+      const t = getComputedStyle(el.querySelector('.spine')).transform;
+      const m = t.match(/matrix\(([^)]+)\)/);
+      return m ? Number(m[1].split(',')[5]) : 0;
+    };
+    const ghosts = [...document.querySelectorAll('.shelf-ghost')];
+    return {
+      self: spineTy(ghosts[i]),
+      h: ghosts[i].getBoundingClientRect().height,
+      left: ghosts[i - 1] ? spineTy(ghosts[i - 1]) : null,
+      right: ghosts[i + 1] ? spineTy(ghosts[i + 1]) : null,
+      looping: document.querySelector('.shelf-track').getAttribute('data-looping'),
+    };
+  }, ghostTarget.i);
+  check('G1 循环出来的副本同样抬起 20%，左右波浪照常递减',
+    Math.abs(ghostHover.self + 0.2 * ghostHover.h) < 2
+      && (ghostHover.left === null || Math.abs(ghostHover.left + 0.12 * ghostHover.h) < 2)
+      && (ghostHover.right === null || Math.abs(ghostHover.right + 0.12 * ghostHover.h) < 2),
+    JSON.stringify(ghostHover));
+  check('G2 副本悬停时循环暂停（效果不会被位移带走）',
+    ghostHover.looping === 'false', String(ghostHover.looping));
+
+  // 点选副本：信息区切到这本，标记打在副本上，整排不滚动（画面已经在眼前）
+  const ghostBefore = await pGhost.evaluate(() => ({
+    sl: document.querySelector('.shelf-viewport').scrollLeft,
+    tx: getComputedStyle(document.querySelector('.shelf-track')).transform,
+  }));
+  await pGhost.mouse.click(ghostTarget.x, ghostTarget.y);
+  await pGhost.waitForTimeout(420);
+  const ghostAfter = await pGhost.evaluate(() => ({
+    sl: document.querySelector('.shelf-viewport').scrollLeft,
+    tx: getComputedStyle(document.querySelector('.shelf-track')).transform,
+    title: document.querySelector('.info-title')?.textContent.trim() || '',
+    ghostCurrent: document.querySelectorAll('.shelf-ghost.current').length,
+    bookCurrent: document.querySelectorAll('.shelf-book.current').length,
+  }));
+  check('G3 点选副本：信息区切到这本书',
+    ghostAfter.title === ghostTarget.title, `${ghostTarget.title} / ${ghostAfter.title}`);
+  check('G4 点选副本：标记打在副本上，当前书仍唯一',
+    ghostAfter.ghostCurrent === 1 && ghostAfter.bookCurrent === 1, JSON.stringify(ghostAfter));
+  check('G5 点选副本不触发整排滚动（滚动位置与位移都不变）',
+    ghostAfter.sl === ghostBefore.sl && ghostAfter.tx === ghostBefore.tx,
+    `${JSON.stringify(ghostBefore)} -> ${JSON.stringify(ghostAfter)}`);
+  await pGhost.screenshot({ path: 'tests/_shot-ghost.png' });
+  await pGhost.close();
+
   // ---------- F. 关闭条件 ----------
   const pAuto = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   attach(pAuto);
@@ -345,8 +454,8 @@ async function main() {
     few.count === 3 && few.isMarquee === false && few.rowJustify === 'center',
     JSON.stringify(few));
 
-  // ---------- G. 无控制台错误 ----------
-  check('G1 全程无控制台错误 / 未捕获异常', errors.length === 0, errors.slice(0, 3).join(' | '));
+  // ---------- H. 无控制台错误 ----------
+  check('H1 全程无控制台错误 / 未捕获异常', errors.length === 0, errors.slice(0, 3).join(' | '));
 
   await browser.close();
 

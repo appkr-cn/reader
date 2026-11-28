@@ -159,11 +159,24 @@ async function main() {
   check('推荐语文本正确',
     (await page.locator('.book-info .info-reco').textContent()).includes('甲书推荐语：值得慢慢读。'),
     await page.locator('.book-info .info-reco').textContent());
-  const recoOrder = await page.locator('.book-info .info-main').evaluate(el => {
+  const recoOrder = await page.locator('.book-info .info-head').evaluate(el => {
     const kids = [...el.children].map(c => c.className);
-    return { kids, recoIdx: kids.findIndex(c => c.includes('info-reco')), titleIdx: kids.findIndex(c => c.includes('info-title')) };
+    const title = el.querySelector('.info-title');
+    const reco = el.querySelector('.info-reco');
+    const tr = title.getBoundingClientRect();
+    const rr = reco.getBoundingClientRect();
+    return {
+      kids,
+      recoIdx: kids.findIndex(c => c.includes('info-reco')),
+      titleIdx: kids.findIndex(c => c.includes('info-title')),
+      // 同一行：竖直区间重叠，且推荐语起点在书名终点右侧
+      sameLine: rr.top < tr.bottom - 4 && rr.bottom > tr.top + 4,
+      rightOfTitle: rr.left >= tr.right - 1,
+    };
   });
-  check('推荐语位于书名之后', recoOrder.recoIdx > recoOrder.titleIdx, JSON.stringify(recoOrder));
+  check('推荐语位于书名之后（同一行右侧）',
+    recoOrder.recoIdx > recoOrder.titleIdx && recoOrder.sameLine && recoOrder.rightOfTitle,
+    JSON.stringify(recoOrder));
   check('信息区仍有开始阅读按钮', await page.locator('.book-info .open-btn').count() === 1);
 
   // ---------- F. 单本失败不阻断，并给出失败清单 ----------

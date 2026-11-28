@@ -82,7 +82,8 @@ async function main() {
       heights: rs.map(r => Math.round(r.height)),
       bottoms: rs.map(r => Math.round(r.bottom)),
       gaps: rs.slice(0, -1).map((r, k) => Math.round(rs[k + 1].x - r.right)),
-      transforms: els.map(e => getComputedStyle(e).transform),
+      // 抬起挂在内层 .spine 上：按钮盒子不动，书底 hover 才不会自激抖动
+      transforms: els.map(e => getComputedStyle(e.querySelector('.spine')).transform),
       cardToken: shelfCs.getPropertyValue('--card').trim().replace(/\s+/g, ''),
       gapToken: shelfCs.getPropertyValue('--shelf-gap').trim(),
       hToken: shelfCs.getPropertyValue('--shelf-h').trim(),

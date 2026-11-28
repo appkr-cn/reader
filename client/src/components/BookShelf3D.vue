@@ -35,8 +35,10 @@ const trackRef = ref(null);
    · marqueeOn   = 书多溢出 + 非减少动效 + 非自动化 → 决定 ghost 是否挂载
    · 交互（hover / focus / 选中）只暂停累加，位移原地冻结，指针下的书一动不动；
      恢复时从同一个位置继续，视觉完全连续。
-   ghost 行是纯视觉副本：aria-hidden、inert、pointer-events:none，独立 class
-   .shelf-ghost，不参与 .shelf-book 计数、不进 a11y 树、不可点。 */
+   ghost 行是**可交互的副本**（曾设 pointer-events:none，结果从右侧循环出来的书
+   鼠标悬停没反应）：独立 class .shelf-ghost 不参与 .shelf-book 计数、不进 a11y 树
+   （aria-hidden，且不是 button、不可聚焦），但和真实书一样能悬停抬起、能点选；
+   点选时直接按同一下标选中，不滚动 —— 指针下的这本就是它，画面已经在眼前。 */
 const reducedMotion = ref(false);
 const overflowing = ref(false);
 const hovering = ref(false);
@@ -186,8 +188,16 @@ function reveal(i) {
   if (!isFullyVisible(i)) scrollToIndex(i);
 }
 
+/* 点选的是副本行里的书（下标与真实行一致）：它就在指针下，画面不用动，
+   所以只把信息区切过去、标记打在副本上，不做 handoff / 滚动 ——
+   否则整排会往回滑一整行，比「没反应」更糟。
+   下一轮真实行点选会清掉这个标记，不会误吞滚动。 */
+let ghostPickIndex = null;
+
 watch(() => props.activeIndex, (i) => {
   if (i == null) return;
+  if (ghostPickIndex === i) { ghostPickIndex = null; return; }
+  ghostPickIndex = null;
   nextTick(() => reveal(i));
 });
 watch(() => props.books.length, () => {
@@ -239,6 +249,14 @@ let swallowClick = false;
 function pick(i) {
   if (swallowClick) return;
   if (props.activeIndex === i) return;
+  ghostPickIndex = null;
+  emit('select', i);
+}
+/* 副本行点选：同一个下标，只是不触发 reveal（见 ghostPickIndex 注释） */
+function pickGhost(i) {
+  if (swallowClick) return;
+  if (props.activeIndex === i) return;
+  ghostPickIndex = i;
   emit('select', i);
 }
 function onPointerDown(e) {
@@ -323,15 +341,17 @@ function onPointerCancel() {
           </button>
         </div>
 
-        <!-- 纯视觉副本：循环滚到一行宽时由它接缝，保证画面不出现空白。
-             独立 class 不进 .shelf-book 计数，aria-hidden + inert + pointer-events:none
-             不进 a11y 树。 -->
-        <div v-if="marqueeOn" class="shelf-row shelf-row--ghost" aria-hidden="true" inert>
+        <!-- 循环接续用的副本行：与真实行同宽同材质，位移满一行时由它接缝。
+             独立 class 不进 .shelf-book 计数、aria-hidden 不进 a11y 树
+             （span 不可聚焦），但和真实书一样可悬停抬起、可点选 ——
+             否则从右侧循环出来的书鼠标上去没任何反应。 -->
+        <div v-if="marqueeOn" class="shelf-row shelf-row--ghost" aria-hidden="true">
           <span
             v-for="(book, i) in books"
             :key="`ghost-${book.id}`"
             class="shelf-ghost"
-            :class="kindOf(book)"
+            :class="[kindOf(book), { current: activeIndex === i }]"
+            @click="pickGhost(i)"
           >
             <span class="spine">
               <span class="spine-no">NO.{{ pad(i) }}</span>
@@ -423,9 +443,13 @@ function onPointerCancel() {
   justify-content: flex-start;
   padding-right: var(--shelf-gap);
 }
-.shelf-row--ghost { pointer-events: none; }
+/* 副本行与真实行同宽、同样可交互（只是不参与 .shelf-book 计数 / a11y 树） */
 
-/* ---------------------------------------------------------------- 单本书 */
+/* ---------------------------------------------------------------- 单本书
+   抬起的是里面的 .spine，**不是按钮本身**：按钮的盒子始终不动，命中区就是书占的
+   那块地。若连盒子一起 translate，指针停在书底时盒子抬走 → hover 丢失 → 落下 →
+   又进入 → 抬起，就是用户说的「底部悬停抖动」。盒子不动，抬起态才不会自激振荡，
+   指针在书底 / 书下方都不会闪。 */
 :is(.shelf-book, .shelf-ghost) {
   position: relative;
   flex: 0 0 var(--card);
@@ -433,66 +457,62 @@ function onPointerCancel() {
   padding: 0;
   border: 0;
   background: transparent;
-  box-shadow: 0 10px 18px -14px rgba(0, 0, 0, 0.6);
   -webkit-tap-highlight-color: transparent;
   user-select: none;
-}
-.shelf-book {
   cursor: pointer;
-  transition:
-    transform 0.24s var(--app-ease-out),
-    box-shadow 0.24s var(--app-ease-out);
 }
 /* hover lift：保留 V5 的 translateY(-20%) 几何契约（不改宽高、不缩放），
    叠加荧光描边 / 顶部高光 / 加权投影 / 书脊提亮，让「抬起」更明确。
+   副本行（循环接续出来的书）走同一套规则，鼠标上去不再是「没反应」。
    颜色全部取自 02 色彩系统的 --app-accent*，只做状态标记、不铺面。 */
-.shelf-book:hover,
-.shelf-book:active {
+:is(.shelf-book, .shelf-ghost):hover,
+:is(.shelf-book, .shelf-ghost):active { z-index: 2; }
+
+:is(.shelf-book, .shelf-ghost):hover .spine,
+:is(.shelf-book, .shelf-ghost):active .spine {
   transform: translateY(-20%);
-  box-shadow:
-    0 26px 30px -18px rgba(0, 0, 0, 0.72),
-    0 0 0 1px var(--app-accent-line),
-    0 18px 44px -20px var(--app-accent-soft);
-  z-index: 2;
-}
-.shelf-book:hover .spine {
   border-color: var(--app-accent-strong);
   box-shadow:
     inset 2px 0 0 rgba(255, 255, 255, 0.13),
     inset 0 -14px 16px -14px rgba(0, 0, 0, 0.55),
     inset 0 3px 0 -1px var(--app-accent),
-    0 0 0 1px var(--app-accent-line);
+    0 0 0 1px var(--app-accent-line),
+    0 26px 30px -18px rgba(0, 0, 0, 0.72),
+    0 18px 44px -20px var(--app-accent-soft);
   filter: brightness(1.06);
 }
-.shelf-book:hover .spine-no { color: var(--app-accent-strong); opacity: 1; }
+:is(.shelf-book, .shelf-ghost):hover .spine-no { color: var(--app-accent-strong); opacity: 1; }
 
 /* ---------------------------------------------------------------- hover 波浪
    指针滑过书脊时不只是被指到的那本抬起：左右相邻按 1 / 2 / 3 级递减跟着抬
    （20% → 12% → 6% → 2.5%），形成一次向两侧扩散的涟漪，再远保持原位；
    指针移开全部归位。纯 CSS :has() 实现，零 JS 开销，也天然避开了
    「循环位移」与「书本抬起」两套 transform 互相覆盖。
-   只有被直接悬停的那本带荧光描边，波浪书只做轻微位移，不抢焦点。 */
-.shelf-book:has(+ .shelf-book:hover) { transform: translateY(-12%); }
-.shelf-book:has(+ .shelf-book + .shelf-book:hover) { transform: translateY(-6%); }
-.shelf-book:has(+ .shelf-book + .shelf-book + .shelf-book:hover) { transform: translateY(-2.5%); }
-.shelf-book:hover + .shelf-book { transform: translateY(-12%); }
-.shelf-book:hover + .shelf-book + .shelf-book { transform: translateY(-6%); }
-.shelf-book:hover + .shelf-book + .shelf-book + .shelf-book { transform: translateY(-2.5%); }
+   只有被直接悬停的那本带荧光描边，波浪书只做轻微位移，不抢焦点。
+   选择器用 :is() 同时覆盖真实书与副本书，两行的波浪行为完全一致。 */
+:is(.shelf-book, .shelf-ghost):has(+ :is(.shelf-book, .shelf-ghost):hover) .spine { transform: translateY(-12%); }
+:is(.shelf-book, .shelf-ghost):has(+ :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost):hover) .spine { transform: translateY(-6%); }
+:is(.shelf-book, .shelf-ghost):has(+ :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost):hover) .spine { transform: translateY(-2.5%); }
+:is(.shelf-book, .shelf-ghost):hover + :is(.shelf-book, .shelf-ghost) .spine { transform: translateY(-12%); }
+:is(.shelf-book, .shelf-ghost):hover + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) .spine { transform: translateY(-6%); }
+:is(.shelf-book, .shelf-ghost):hover + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) .spine { transform: translateY(-2.5%); }
 
 .shelf-book:focus-visible { outline: none; }
 .shelf-book:focus-visible .spine { outline: 2px solid var(--app-accent-strong); outline-offset: -2px; }
 
 /* 当前书：荧光顶条 + 描边 + 编号提亮，只做标记、不抬起，
-   避免与 hover 的「抬起 / 归位」冲突；陈列态没有任何书带这个标记 */
-.shelf-book.current { z-index: 1; }
-.shelf-book.current .spine {
+   避免与 hover 的「抬起 / 归位」冲突；陈列态没有任何书带这个标记。
+   点选副本时标记也打在副本上（同一本书），画面里就有回应。 */
+:is(.shelf-book, .shelf-ghost).current { z-index: 1; }
+:is(.shelf-book, .shelf-ghost).current .spine {
   border-color: var(--app-accent-strong);
   box-shadow:
+    0 10px 18px -14px rgba(0, 0, 0, 0.6),
     inset 2px 0 0 rgba(255, 255, 255, 0.13),
     inset 0 -14px 16px -14px rgba(0, 0, 0, 0.55),
     0 0 0 1px var(--app-accent-strong);
 }
-.shelf-book.current .spine::after {
+:is(.shelf-book, .shelf-ghost).current .spine::after {
   content: "";
   position: absolute;
   top: 0;
@@ -502,7 +522,7 @@ function onPointerCancel() {
   background: var(--app-accent);
   pointer-events: none;
 }
-.shelf-book.current .spine-no { color: var(--app-accent-strong); opacity: 1; }
+:is(.shelf-book, .shelf-ghost).current .spine-no { color: var(--app-accent-strong); opacity: 1; }
 
 /* ---------------------------------------------------------------- 书脊
    竖排书名 + 编号；保留纸 / 石 / 墨三种封面质感与右缘书页断面，
@@ -524,10 +544,17 @@ function onPointerCancel() {
     var(--app-cover-paper);
   color: var(--app-cover-paper-ink);
   overflow: hidden;
+  /* 环境投影挂在书脊上（抬起时跟着书走，不会原地留下一条影子） */
   box-shadow:
+    0 10px 18px -14px rgba(0, 0, 0, 0.6),
     inset 2px 0 0 rgba(255, 255, 255, 0.13),
     inset 0 -14px 16px -14px rgba(0, 0, 0, 0.55);
-  transition: border-color 0.2s var(--app-ease);
+  /* 抬起 / 落下的过渡也交给书脊：按钮盒子不动，只有书脊在动 */
+  transition:
+    transform 0.24s var(--app-ease-out),
+    box-shadow 0.24s var(--app-ease-out),
+    border-color 0.2s var(--app-ease),
+    filter 0.24s var(--app-ease-out);
 }
 :is(.shelf-book, .shelf-ghost).stone .spine {
   background:
@@ -602,13 +629,13 @@ function onPointerCancel() {
   .spine-title { font-size: 11.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shelf-book { transition: none; }
+  .spine { transition: none; }
   /* 减少动效：取消波浪联动，只保留被指到的那本静态抬起，避免一排书同时位移 */
-  .shelf-book:has(+ .shelf-book:hover),
-  .shelf-book:has(+ .shelf-book + .shelf-book:hover),
-  .shelf-book:has(+ .shelf-book + .shelf-book + .shelf-book:hover),
-  .shelf-book:hover + .shelf-book,
-  .shelf-book:hover + .shelf-book + .shelf-book,
-  .shelf-book:hover + .shelf-book + .shelf-book + .shelf-book { transform: none; }
+  :is(.shelf-book, .shelf-ghost):has(+ :is(.shelf-book, .shelf-ghost):hover) .spine,
+  :is(.shelf-book, .shelf-ghost):has(+ :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost):hover) .spine,
+  :is(.shelf-book, .shelf-ghost):has(+ :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost):hover) .spine,
+  :is(.shelf-book, .shelf-ghost):hover + :is(.shelf-book, .shelf-ghost) .spine,
+  :is(.shelf-book, .shelf-ghost):hover + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) .spine,
+  :is(.shelf-book, .shelf-ghost):hover + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) .spine { transform: none; }
 }
 </style>

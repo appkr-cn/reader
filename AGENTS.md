@@ -149,6 +149,11 @@
   （-12% / -6% / -2.5%），形成向两侧扩散的涟漪，更远保持原位；波浪书不加荧光描边。
   `prefers-reduced-motion` 下取消波浪，只留被指到那本的静态抬起。JS 只做两件事：
   点击书脊 → `emit('select', i)`；横向拖动 > 40px → `emit('step', ±1)`。
+  **抬起必须作用在内层 `.spine` 上，不能加在 `.shelf-book` 按钮盒子上**：盒子一起
+  translate 时，指针停在书底（抬起 48px ≫ 剩余下沿）会「抬起 → 指针落到书外 → 落下 →
+  再进入 → 抬起」无限自激，表现为底部悬停高频抖动（实测）。盒子固定 → 命中区恒等于
+  书占的那块地，书底 / 书下方都稳定；投影与描边也随 `.spine` 抬起，不会在原地留影子。
+  测试读抬起值一律取 `.shelf-book .spine` 的 computed transform，不要再读按钮本身。
   **拖动阈值**：`|dx| > 12px` 且明显偏横向才进入拖动态，只有真的 `|dx| > 40`
   才吞掉随后的 click（旧版 8px 就吞，手一抖点了没反应，表现为「响应慢」）。
   点击不进入阅读，开书唯一入口是信息区「开始 / 继续阅读」按钮。
@@ -162,7 +167,7 @@
   不得铺面或改按钮文字；`prefers-reduced-motion` 下 `animation:none; opacity:0`
   回到普通墨底主按钮。按钮仍是「开始 / 继续阅读」唯一开卷入口，文案与点击不变。
 - **书架 marquee 循环是帧驱动的，不是 CSS animation**：`.shelf-viewport` 内
-  `.shelf-track` 装「真实 `.shelf-row` + 纯视觉 `.shelf-row--ghost`」两份等宽行；
+  `.shelf-track` 装「真实 `.shelf-row` + 接续副本 `.shelf-row--ghost`」两份等宽行；
   `requestAnimationFrame` 逐帧写 track 的 `translate3d(-offset,0,0)`，offset 推到一行宽时取模
   → 第二行接上，视觉无缝。**必须保持帧驱动**：CSS animation 一旦被移除，transform 立刻归零，
   指针刚碰到书整排就「跳」一下 —— 这正是用户反馈的抖动，不要改回 `@keyframes`。
@@ -175,9 +180,15 @@
   任意书都能带进来。点击时书本就在指针下 → `isFullyVisible()` 为真 → 不滚动、零位移
   （`tests/motion-effects.mjs` 的 D2 断言位移 < 3px）；只有箭头 / 方向键切到视口外才滚。
   `pick(i)` 对已选中的那本幂等，二次点击不重放滚动（D4）。
-  ghost 必须用独立 `.shelf-ghost` class（**不进 `.shelf-book` 计数**）、
-  `aria-hidden="true"` + `inert` + `pointer-events:none`；书脊材质选择器
-  （`.stone .spine` / `.ink .spine`）**必须同时覆盖 `.shelf-ghost`**，否则接缝露色差。
+  **副本行是「可交互的副本」，不再是纯视觉层**（曾设 `inert` + `pointer-events:none`，
+  结果从右侧循环出来的书鼠标上去完全没反应）：`.shelf-ghost` 是独立 class、**不进
+  `.shelf-book` 计数**、`aria-hidden="true"` 且是 `span` 不可聚焦（不进 a11y 树），
+  但必须能悬停抬起、能点选；书脊材质选择器（`.stone .spine` / `.ink .spine`）**必须同时
+  覆盖 `.shelf-ghost`**，否则接缝露色差。点选副本走 `pickGhost(i)`：下标与真实行一致，
+  只 `emit('select')`、**不 handoff 不滚动**（`ghostPickIndex` 让 `reveal()` 跳过这一轮），
+  标记 `.current` 同时打在副本上——否则从副本点选会让整排往回滑一整行。
+  `tests/motion-effects.mjs` 的 G 段（须纳入全套回归）用真实鼠标坐标验证副本 hover /
+  波浪 / 点选，因为 `locator.hover()` 在循环位移中等不到 stable。
   书少不溢出时保持 V5 居中陈列。
 - **自动化控制下关闭无限位移动画**：`navigator.webdriver === true`（Playwright / CDP）
   时不启用 marquee。否则书脊持续位移，Playwright 的 `hover()` / `click()` 永远
@@ -204,8 +215,10 @@
   `{ total, imported, failed }`；`ReaderView.onImport()` 用 alert 列出失败书目与原因。
   导入提示文案保留「解析 / 骨架」关键词（既有 `import-hint` 断言依赖它）。
 - **推荐语**：`books.recommendation` 由导入整理写入，`cleanBook` / 列表 / 详情 / `PUT /books/:id`
-  都要带上；`HomePane` 书架信息区在书名、作者之后用 `.info-reco` 展示（书名后、「开始阅读」
-  同一信息区内），空值不渲染。宫格卡片与搜索结果仍只呈现书名 + 作者。
+  都要带上；`HomePane` 书架信息区把 `.info-reco` 放在 `.info-head` 内、**紧随书名同一行**展示
+  （书名在前、推荐语在右，同一基线；`align-items: baseline`，过长各自 `ellipsis` 截断并带
+  `title` 全文提示；≤900px 放不下才换行到书名下方），空值不渲染。不要再改回书名 / 作者下方的
+  独立引文块（旧的左侧荧光竖线已移除）。宫格卡片与搜索结果仍只呈现书名 + 作者。
 - **已有书籍信息编辑**：顶部搜索按钮区（`.home-top`）在 `.search-btn` 右侧并列
   `.edit-btn`（`aria-label="编辑书目信息"`），另在搜索结果行 `.result-item` 内并排
   `.result-edit`，两处都打开 `BookEditor.vue`（`Teleport to body` + `position: fixed` 浮层）。
@@ -261,10 +274,12 @@
   `--app-*` 令牌（`client/src/styles/tokens.css`），荧光绿仅作编号/状态/激活标记；
   阅读器四模式（分页 / 滚动 / 双页 / 图片型 PDF）与四套阅读主题是受保护区，不套用。
 - 代码复用优先：内容不同靠数据/props 驱动，禁止因内容差异复制组件。
-- 版本号以根 `package.json` 为单一数据源：当前 `1.1.0-beta.4`（Beta 阶段）。
+- 版本号以根 `package.json` 为单一数据源：当前 `1.1.0-beta.5`（Beta 阶段）。
   `client/vite.config.js` 用 `define` 注入 `__APP_VERSION__` / `__APP_STAGE__` 供侧栏徽标显示；
   发版时同步 `client/package.json`、`server/package.json`、三个 `package-lock.json`
-  （顶层与 `packages[""]` 各一处）、本行版本、`README.md` 徽标，并打 `v<version>` 附注标签。
+  （顶层与 `packages[""]` 各一处）、`Dockerfile` 与 `docker-compose.yml` 注释里的镜像标签示例、
+  `client/vite.config.js` 注释、本行版本、`README.md` 徽标，并打 `v<version>` 附注标签。
+  改完用 `grep -rn "<旧版本>" --exclude-dir=node_modules --exclude-dir=dist .` 确认零残留。
 - **部署形态固定为单体单进程**：`client/dist` 由 3001 后端托管，线上只开一个端口；
   数据全在 `server/data`（SQLite + uploads + cache），Docker / 反代必须把它挂成持久卷。
   部署文件：根 `Dockerfile`、`docker-compose.yml`、`deploy/nginx.conf`（`client_max_body_size 320m`、

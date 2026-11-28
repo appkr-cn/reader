@@ -1,5 +1,6 @@
 // 书架流程回归：默认发现版面 / 图标跳转 / 点封面阅读 / 返回主页 / 3D 交互 / 搜索 / 概览
 
+import { readFileSync } from 'node:fs';
 import { launch } from './_browser.mjs';
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
@@ -97,7 +98,8 @@ async function main() {
       heights: rs.map(r => Math.round(r.height)),
       bottoms: rs.map(r => Math.round(r.bottom)),
       gaps: rs.slice(0, -1).map((r, k) => Math.round(rs[k + 1].x - r.right)),
-      transforms: els.map(e => getComputedStyle(e).transform),
+      // 抬起挂在内层 .spine 上（按钮盒子保持不动，避免书底 hover 自激抖动）
+      transforms: els.map(e => getComputedStyle(e.querySelector('.spine')).transform),
     };
   });
   check('所有书高度一致', Math.max(...rest.heights) - Math.min(...rest.heights) < 2, rest.heights.join(','));
@@ -115,7 +117,7 @@ async function main() {
   const hover = await page.evaluate(() => {
     const els = [...document.querySelectorAll('.shelf-book')];
     return {
-      transforms: els.map(e => getComputedStyle(e).transform),
+      transforms: els.map(e => getComputedStyle(e.querySelector('.spine')).transform),
       heights: els.map(e => Math.round(e.getBoundingClientRect().height)),
       widths: els.map(e => Math.round(e.getBoundingClientRect().width)),
       info: document.querySelector('.info-title')?.textContent.trim() || '',
@@ -149,7 +151,7 @@ async function main() {
 
   await page.mouse.move(4, 4);
   await page.waitForTimeout(320);
-  const afterLeave = await page.$$eval('.shelf-book', els => els.map(e => getComputedStyle(e).transform));
+  const afterLeave = await page.$$eval('.shelf-book', els => els.map(e => getComputedStyle(e.querySelector('.spine')).transform));
   check('鼠标移开后归位', afterLeave.every(t => t === 'none'), afterLeave.join(' | '));
   check('右侧无文字名牌', await page.locator('.shelf .lift, .shelf .cover-title').count() === 0);
 
@@ -171,7 +173,7 @@ async function main() {
   await page.mouse.move(4, 4);
   await page.waitForTimeout(320);
   check('移开指针后书归位',
-    (await page.$$eval('.shelf-book', els => els.map(e => getComputedStyle(e).transform))).every(t => t === 'none'));
+    (await page.$$eval('.shelf-book', els => els.map(e => getComputedStyle(e.querySelector('.spine')).transform))).every(t => t === 'none'));
   check('移开指针后信息区不丢', (await page.locator('.info-title').textContent()).trim() === pickedTitle);
 
   const counterBefore = (await page.locator('.ctrl-count').textContent()).replace(/\s+/g, ' ');
@@ -257,6 +259,14 @@ async function main() {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   check('Esc 关闭搜索', await page.locator('.search-panel').count() === 0);
+
+  // 8) 版本徽标必须与根 package.json 一致：发版只改一处、漏同步会在回归里立刻暴露
+  const pkgVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const badge = (await page.locator('.side-version').innerText()).replace(/\s+/g, ' ').trim();
+  const stage = (pkgVersion.split('-')[1] || 'stable').split('.')[0].toUpperCase();
+  check('侧栏版本徽标与 package.json 同步',
+    badge.includes(`v${pkgVersion}`) && badge.includes(stage),
+    `期望 ${stage} v${pkgVersion} / 实际 ${badge}`);
 
   check('书架交互全程无控制台错误', errors.length === 0, errors.join(' | '));
 

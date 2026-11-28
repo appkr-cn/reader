@@ -272,13 +272,15 @@
 | 位置 | 内容 |
 | --- | --- |
 | 宫格卡片 | 封面（含 `NO.00X` 索引）+ 书名 + 作者；悬停浮出「开始 / 继续阅读」 |
-| 发现页信息区 | `NO.00X` 索引 + 书名 + 作者 + **推荐语（有则显示）** + 阅读按钮 |
+| 发现页信息区 | `NO.00X` 索引 + 书名 + **推荐语（有则同行跟在书名右侧）** + 作者 + 阅读按钮 |
 | 搜索结果 | 书名 + 作者 |
 
 - 阅读进度只体现在按钮文案（「继续阅读」/「开始阅读」），不再画进度条。
 - 推荐语是批量导入整理台里手填的「备注 / 推荐理由」，只在**书架模式的信息区**展示：
-  紧跟作者之后、`.open-btn` 之前，用 `.info-reco`（左侧 2px 荧光竖线 + 引号 + 衬线正文）；
-  空值整段不渲染。宫格卡片、书脊、搜索结果都不带推荐语，避免破坏「只呈现书名 + 作者」。
+  与书名同处 `.info-head` 一行（`align-items: baseline`），书名在前、推荐语紧随其后，
+  不换行、不加左侧竖线、不单独占行；两者过长时各自 `ellipsis` 截断，悬停 `title` 看全文；
+  ≤900px 放不下才 `flex-wrap` 换到书名下方。空值整段不渲染。宫格卡片、书脊、搜索结果
+  都不带推荐语，避免破坏「只呈现书名 + 作者」。
 - 批量导入整理台（`ImportOrganize.vue`）：选完多个文件先逐本整理，确认后才解析入库；
   每行四个字段（书名 / 作者 / 归属导航 / 推荐语）+ 统一归类 / 追加 / 移除，
   主按钮 `.org-btn.primary` 文案带待导入本数。
@@ -392,7 +394,7 @@
 ### 6.3 书架 marquee（陈列态循环）
 
 `.shelf-viewport` 内是 `.shelf-track`，装两份等宽行：真实 `.shelf-row` +
-纯视觉 `.shelf-row--ghost`，行尾各补一个 `--shelf-gap` 让接缝间距一致。
+接续副本 `.shelf-row--ghost`，行尾各补一个 `--shelf-gap` 让接缝间距一致。
 循环用 `requestAnimationFrame` 逐帧写 track 的 `translate3d(-offset, 0, 0)`，
 offset 推进到一整行宽时取模归零 —— 第二行正好接上，视觉无缝。
 
@@ -407,8 +409,11 @@ offset 推进到一整行宽时取模归零 —— 第二行正好接上，视�
   视觉零位移）：transform 只能单向向左，索引靠前的书会被推出视口永远够不着；
   交接后 `scrollToIndex()` 覆盖整个可滚范围，任意书都能带进来。
   点击时书本就在指针下 → 已可见 → 不滚动、零位移；只有箭头 / 方向键切到视口外才滚。
-- ghost 用独立 `.shelf-ghost` class，**不进 `.shelf-book` 计数**；
-  `aria-hidden="true"` + `inert` + `pointer-events:none`，不进 a11y 树、不可点。
+- 副本用独立 `.shelf-ghost` class，**不进 `.shelf-book` 计数**、`aria-hidden="true"`
+  且是 `span` 不可聚焦（不进 a11y 树）；但它是**可交互的副本**，可以悬停抬起、可以点选
+  —— 曾设 `inert` + `pointer-events:none`，结果从右侧循环出来的书鼠标上去毫无反应。
+  点选副本只 `emit('select', i)`、不滚动（`ghostPickIndex` 让 `reveal()` 跳过该轮），
+  当前书标记同时打在副本上，画面不跳。`tests/motion-effects.mjs` G 段用真实鼠标坐标验证。
   书脊材质选择器（`.stone .spine` / `.ink .spine`）必须写成
   `:is(.shelf-book, .shelf-ghost).xxx .spine`，否则循环接缝会露出底色色差。
 - 溢出由 `ResizeObserver` + `window.resize` 实测 `row.scrollWidth > vp.clientWidth + 2`；
@@ -494,8 +499,11 @@ NO.001
 仍是信息区 / 轮播 / 开卷的唯一来源；一旦交互（点击书脊 / 箭头 / ← → / 拖动）
 就把 `activeIndex` 同步为 `index` 并传给 `BookShelf3D`。
 
-**hover 抬起**：只由 CSS `:hover` / `:active` 驱动，被指到的那本 `translateY(-20%)`
-（自身高度的 20%，240ms），指针丢失立即归位；不缩放、不推进、不改宽高。
+**hover 抬起**：只由 CSS `:hover` / `:active` 驱动，被指到的那本的书脊 `.spine`
+`translateY(-20%)`（自身高度的 20%，240ms），指针丢失立即归位；不缩放、不推进、不改宽高。
+**位移加在 `.spine` 上、按钮盒子保持不动**：盒子若一起抬走，指针停在书底会「抬起 →
+指针落到书外 → 落下 → 再进入」无限自激，就是底部悬停的高频抖动；盒子固定后命中区恒等于
+书占的那块地，书底与书下方都稳定，投影也随书脊走、不在原地留影子。
 `:focus-visible` **只描边不抬书**——键盘焦点书若也抬起，会和鼠标悬停的那本同时浮起。
 JS 只保留点击 `emit('select', i)` 与横向拖动 > 40px `emit('step', ±1)`；
 点击不进入阅读，开卷唯一入口是下方按钮。拖动阈值 `|dx| > 12px` 且偏横向才进入拖动态，
