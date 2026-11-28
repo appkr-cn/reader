@@ -40,7 +40,6 @@
 | `--app-dim` | `#868d8a` | 编号、单位、占位、禁用 |
 | `--app-line` | `rgba(12,14,13,.13)` | 发丝分隔线、卡片描边 |
 | `--app-line-strong` | `rgba(12,14,13,.32)` | 强调描边、四角标记、点状引导线 |
-| `--app-line-faint` | `rgba(12,14,13,.06)` | 网格底纹、极弱分隔 |
 | `--app-accent` | `#53ff18` | 荧光标记：状态点、编号块、激活指示 |
 | `--app-accent-strong` | `#2f9c09` | 浅底上的绿色文字 / 细线（保证对比度） |
 | `--app-accent-ink` | `#06120a` | 压在荧光绿上的字色 |
@@ -183,7 +182,6 @@
 
 - 白底、1px 发丝边、3px 圆角、无阴影。
 - 悬停：边框转 `--app-line-strong`，整体 `translateY(-2px)`，右上角出现绿色 6×6 方块。
-- 可选四角标记 `.app-corners`，用于「当前」「进行中」等需要被框住的内容。
 - 卡片内边距 18–24px；标题与元信息之间 8px；元信息用 11px `--app-muted`。
 
 ### 5.3 按钮
@@ -197,7 +195,7 @@
 | 危险 | 仅文字转 `#b3261e`，不填充红色 |
 | 主按钮（开卷） | 墨黑底主按钮叠加 **border-beam**：1.5px 荧光光弧沿内缘循环，见 6.2 |
 
-所有按钮必须有 `:focus-visible` 绿色描边（`.app-focus` 或全局 button 规则）。
+所有按钮必须有 `:focus-visible` 绿色描边（`tokens.css` 里的全局 `button:focus-visible` 规则）。
 
 **开卷按钮的 border-beam**：`.open-btn` 用 `position:relative; isolation:isolate`，
 `::before` 铺 `conic-gradient(from var(--app-beam-angle), …)`（角度由 `tokens.css`
@@ -658,7 +656,7 @@ JS 只保留点击 `emit('select', i)` 与横向拖动 > 40px `emit('step', ±1)
 
 | 文件 | 职责 |
 | --- | --- |
-| `client/src/styles/tokens.css` | 全部 `--app-*` 令牌与通用类（`.app-label` / `.app-dots` / `.app-cut` / `.app-corners` / `.app-grid-bg`）；`@property --app-beam-angle` 与 `@keyframes app-beam-spin` 驱动开卷按钮 border-beam |
+| `client/src/styles/tokens.css` | 全部 `--app-*` 令牌与通用类（`.app-label` / `.app-dots` / `.app-cut` / `.app-reveal`）；`@property --app-beam-angle` 与 `@keyframes app-beam-spin` 驱动开卷按钮 border-beam |
 | `client/src/components/HomePane.vue` | 书架页：纯文本位置面包屑、目录头、宫格 / 横排书脊视图、信息区与当前书索引、底部 dock（宫格 / 书架 / 本地 / 我的）、搜索与概览浮层、顶部「编辑书目」入口、搜索结果行行内编辑、管理条「找出重复」；「开始 / 继续阅读」`.open-btn` 的 border-beam（conic-gradient + 1.5px 内衬遮罩，reduced-motion 关闭） |
 | `client/src/components/BookShelf3D.vue` | 横排书脊书架（可横向滚动视口、等宽等高底部对齐、hover 抬起 20%、当前书标记与自动滚动、首屏无选中、拖动翻书）；hover lift 荧光描边增强；`.shelf-track` 双行 marquee 循环（ghost 副本、溢出 / 减少动效 / 自动化检测、交互暂停回退 V5） |
 | `client/src/components/BookCoverGrid.vue` | 书封网格视图（悬停浮出阅读入口） |

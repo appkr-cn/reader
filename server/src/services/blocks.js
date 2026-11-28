@@ -14,8 +14,8 @@ const sanitizeHtml = require('sanitize-html');
  *   { t: 'table', html }                 表格（消毒后的 table 片段）
  *   { t: 'hr' }                          分隔线
  *
- * TXT / 文字层 PDF 只产出 h + p；EPUB / DOCX / MD 会在后续阶段产出其余类型。
- * 没有 blocks 的旧章节继续按 body / text 渲染，向后兼容。
+ * TXT 只产出 h + p；EPUB / DOCX / MD / PPTX 由 html-blocks 产出 img / table / list / quote 等，
+ * 前端按类型分别渲染。没有 blocks 的旧章节继续按 body / text 渲染，向后兼容。
  */
 
 const PUNCT = /[。！？!?；;，,、：:]/;
@@ -81,9 +81,7 @@ function parseBlocks(raw) {
 
 module.exports = {
   blocksFromBody,
-  paragraphBlock,
   cleanInline,
   cleanBlockHtml,
   parseBlocks,
-  looksLikeSubhead,
 };

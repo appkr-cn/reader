@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { launch } from './_browser.mjs';
+import { samplePdf } from './_samples.mjs';
 // 本脚本会清空书库，强制要求显式指定隔离测试环境，禁止默认指向生产
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
@@ -11,7 +12,7 @@ const API = process.env.READER_TEST_API;
 const fixtureDir = path.join(process.cwd(), 'tests', 'fixtures');
 fs.mkdirSync(fixtureDir, { recursive: true });
 
-const scanPdf = 'D:/下载/抖音收藏/中国历代诗词 330 首.pdf';
+const scanPdf = samplePdf('中国历代诗词 330 首.pdf');
 const cnTxt = path.join(fixtureDir, '中文书名_质量测试.txt');
 fs.writeFileSync(cnTxt, '第一章 中文文件名测试\n这是用于验证文件名编码修复的正文内容，包含足够的中文字符。\n\n第二章 结束\n结束章节正文，确保质量校验通过。\n');
 

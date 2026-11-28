@@ -10,9 +10,6 @@ const { blocksFromBody } = require('./blocks');
 const { decodeText } = require('./text-decoder');
 const { detectFormat, unsupportedMessage } = require('./detect');
 
-// 当前能解析的格式。pptx 在 P3 接入；doc/ppt 等旧格式给外部转换器提示。
-const SUPPORTED = new Set(['pdf', 'txt', 'md', 'docx', 'epub', 'pptx']);
-
 // 判断提取文本是否是可读正文，而非页码/点线等垃圾字符
 function assessQuality(text) {
   const plain = text.replace(/\s/g, '');
@@ -161,4 +158,4 @@ function finishTextParse(raw, sourceType, pageCount) {
   };
 }
 
-module.exports = { parseBook, SUPPORTED, assessQuality };
+module.exports = { parseBook };

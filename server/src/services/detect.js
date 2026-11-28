@@ -10,16 +10,14 @@ const JSZip = require('jszip');
  * 判定顺序：
  *   %PDF-            → pdf
  *   PK\x03\x04       → 拆 zip 看容器内容（mimetype / [Content_Types].xml）
- *   D0 CF 11 E0      → 旧版 OLE（.doc/.xls/.ppt），V1 不支持
- *   {\rtf            → rtf，V1 不支持
+ *   D0 CF 11 E0      → 旧版 OLE（.doc/.xls/.ppt），不支持，提示另存
+ *   {\rtf            → rtf，不支持，提示另存
  *   BOM / 其他       → 按扩展名判 txt / md，或 unknown
  */
 
 const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 const ZIP_EMPTY = Buffer.from([0x50, 0x4b, 0x05, 0x06]);
 const OLE_MAGIC = Buffer.from([0xd0, 0xcf, 0x11, 0xe0]);
-
-const TEXT_EXT = new Set(['.txt', '.md', '.markdown']);
 
 function extOf(name) {
   return path.extname(String(name || '')).toLowerCase();
@@ -132,10 +130,8 @@ async function detectFormat(buffer, fileName) {
 }
 
 // 不支持格式的中文说明：导入失败要能告诉用户「这是什么、该怎么办」
+// 已支持的 pdf / txt / md / docx / epub / pptx 不会走到这里，不列。
 const UNSUPPORTED_MESSAGE = {
-  epub: '这是 EPUB 电子书。EPUB 解析将在下一阶段接入，当前版本还不能阅读。',
-  docx: '这是 Word 文档（.docx）。Word 解析将在下一阶段接入，当前版本还不能阅读。',
-  pptx: '这是 PowerPoint 演示文稿（.pptx），无法渲染其中的幻灯片。',
   xlsx: '这是 Excel 表格，阅读器暂不支持表格文件。',
   doc: '这是旧版 Word 格式（.doc）。请在 Word / WPS 里另存为 .docx 后再导入。',
   ppt: '这是旧版 PowerPoint 格式（.ppt）。请另存为 .pptx 后再导入。',
@@ -148,4 +144,4 @@ function unsupportedMessage(format) {
   return UNSUPPORTED_MESSAGE[format] || `暂不支持该格式：${format}`;
 }
 
-module.exports = { detectFormat, unsupportedMessage, magicOf, TEXT_EXT };
+module.exports = { detectFormat, unsupportedMessage };

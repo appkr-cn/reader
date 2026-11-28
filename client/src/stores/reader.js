@@ -90,10 +90,6 @@ export const useReaderStore = defineStore('reader', {
       const pageRatio = (this.currentPage + 1) / this.pageTotal;
       return Math.min(100, Math.round((this.currentChapter + pageRatio) / total * 100));
     },
-    // 本章阅读进度 0-100：按「已读页数 / 本章总页数」计算
-    chapterProgress() {
-      return Math.round((this.currentPage + 1) / this.pageTotal * 100);
-    },
   },
 
   actions: {
@@ -147,11 +143,6 @@ export const useReaderStore = defineStore('reader', {
     setView(view = 'discover') {
       this.pane = 'library';
       this.libraryView = view === 'discover' ? 'discover' : 'grid';
-    },
-
-    // 兼容旧调用：语义已收敛为纯形态切换；真正「回主页」请显式用 goHome()
-    goLibrary(view = 'discover') {
-      this.setView(view);
     },
 
     async openBook(id) {
@@ -210,8 +201,6 @@ export const useReaderStore = defineStore('reader', {
       this.currentPage = target;
       await this.saveProgress();
     },
-    nextPage() { return this.gotoPage(this.currentPage + 1); },
-    prevPage() { return this.gotoPage(this.currentPage - 1); },
 
     setPageTotal(total) {
       this.pageTotal = Math.max(1, total);
@@ -406,8 +395,5 @@ export const useReaderStore = defineStore('reader', {
       root.style.setProperty('--indent', s.indent);
       root.style.setProperty('--align', s.align);
     },
-
-    // 兼容旧调用
-    applyTheme() { this.applySettings(); },
   },
 });

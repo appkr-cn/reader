@@ -10,7 +10,7 @@ const iconv = require('../server/node_modules/iconv-lite');
  * P0 地基测试：格式嗅探 / 编码归一 / rendition / 块模型 / 资源路由 / 删除清理
  *
  * 必须显式指定隔离环境，禁止默认打到生产：
- *   READER_TEST_API=http://127.0.0.1:3101/api node tests/formats.mjs
+ *   READER_TEST_API=http://127.0.0.1:3102/api node tests/formats.mjs
  */
 if (!process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_API 指向隔离测试环境');

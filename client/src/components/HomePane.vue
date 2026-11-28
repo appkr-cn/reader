@@ -209,7 +209,6 @@ function toggleManage() {
   meOpen.value = false;
   searchOpen.value = false;
 }
-function isSelected(id) { return selected.value.includes(id); }
 function toggleSelect(book) {
   if (!book) return;
   const i = selected.value.indexOf(book.id);
@@ -1082,9 +1081,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   letter-spacing: 0.06em;
   color: var(--app-muted);
 }
-.info-meta i { width: 2px; height: 2px; background: currentColor; border-radius: 50%; }
-.info-meta .status { color: var(--app-muted); }
-.info-meta .status.reading { color: var(--app-accent-strong); }
 /* 书名行：书名 + 紧随其后的推荐语，同一基线排布；两者都允许收缩截断，避免长书名挤掉推荐语 */
 .info-head {
   display: flex;
@@ -1116,13 +1112,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   color: var(--app-accent-strong);
   opacity: 0.7;
 }
-.info-track {
-  height: 2px;
-  margin-top: 12px;
-  max-width: 360px;
-  background: var(--app-line);
-}
-.info-track span { display: block; height: 100%; background: var(--app-accent-strong); transition: width 0.4s var(--app-ease); }
 
 .open-btn {
   position: relative;

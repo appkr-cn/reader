@@ -132,13 +132,6 @@ function stripEditionSuffix(name) {
   return out;
 }
 
-function normalizeSeparators(name) {
-  // 数字区间 2023-2024 不能被拆开
-  const masked = name.replace(/(\d)\s*[-—–]\s*(\d)/g, '$1\u0000$2');
-  const split = masked.replace(/\s*[—–_|｜]\s*/g, ' - ').replace(/\s*-\s*/g, ' - ');
-  return split.replace(/\u0000/g, '-');
-}
-
 function tidyTitle(s) {
   return String(s || '')
     .replace(/^[\s\-—_·,，.。:：|]+/, '')
@@ -377,11 +370,5 @@ function extractMetadata({ fileName = '', pdfInfo = null, firstPageText = '', em
 module.exports = {
   extractMetadata,
   parseFileName,
-  fromPdfInfo,
-  fromContent,
-  looksLikeChineseName,
-  looksLikeLatinName,
   isEditionSegment,
-  stripBracketGroups,
-  stripEditionSuffix,
 };

@@ -157,22 +157,4 @@ async function parsePdf(buffer) {
   };
 }
 
-// 兼容旧导出：分类相关的工具已不再参与导入，保留给脚本/测试避免 require 报错
-function readableCount(text) {
-  return (String(text || '').replace(/\s/g, '').match(/[\u4e00-\u9fa5A-Za-z]/g) || []).length;
-}
-function classify(text, pageCount) {
-  const readable = readableCount(text);
-  const perPage = pageCount ? readable / pageCount : readable;
-  return { kind: perPage < MIN_CHARS_PER_PAGE ? 'image' : 'text', readable, pageCount, charsPerPage: Math.round(perPage) };
-}
-function splitChapters(text) {
-  return [{ title: '正文', text: String(text || '') }];
-}
-
-const MIN_CHARS_PER_PAGE = 30;
-
-module.exports = {
-  parsePdf, extract, buildFixedBook, pageGroupToc, headText,
-  classify, readableCount, splitChapters, MIN_CHARS_PER_PAGE,
-};
+module.exports = { parsePdf, extract, pageGroupToc, headText };

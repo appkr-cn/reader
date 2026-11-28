@@ -6,11 +6,6 @@
   font-family: var(--reader-font-family, serif);
 }
 
-.reader-width {
-  max-width: 42em;
-  margin: 0 auto;
-}
-
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }

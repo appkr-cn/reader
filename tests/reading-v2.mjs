@@ -1,5 +1,6 @@
 // V2 端到端：PDF 固定版式 + 书签大纲 + 中文 CMap 资源，以及新的正文文字搭配
 import fs from 'node:fs';
+import { samplePdf } from './_samples.mjs';
 
 import { launch } from './_browser.mjs';
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
@@ -7,9 +8,9 @@ if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
 }
 const BASE = process.env.READER_TEST_BASE;
 const API = process.env.READER_TEST_API;
-const BOOKMARK_PDF = 'D:/下载/抖音收藏/围炉夜话-分段-配释文.pdf';
+const BOOKMARK_PDF = samplePdf('围炉夜话-分段-配释文.pdf');
 // 这本用预定义 CJK CMap，缺 cMapUrl 时汉字整片不绘制（V1 的实际故障样本）
-const CN_CMAP_PDF = 'D:/下载/抖音收藏/中国历代诗词 330 首.pdf';
+const CN_CMAP_PDF = samplePdf('中国历代诗词 330 首.pdf');
 
 let pass = 0, fail = 0;
 function check(name, ok, detail = '') {

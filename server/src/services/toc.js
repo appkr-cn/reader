@@ -104,4 +104,4 @@ function buildToc(chapters) {
   return fallbackToc(chapters);
 }
 
-module.exports = { buildToc, detectRealToc, cleanTocLine };
+module.exports = { buildToc };

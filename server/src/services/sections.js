@@ -111,4 +111,4 @@ function sectionsToToc(sections) {
   return (sections || []).map((s, i) => ({ label: s.title || `第 ${i + 1} 节`, chapterIndex: i }));
 }
 
-module.exports = { splitIntoSections, sectionsToToc, chunkBlocks };
+module.exports = { splitIntoSections, sectionsToToc };

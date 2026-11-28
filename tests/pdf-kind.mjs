@@ -1,13 +1,14 @@
 // PDF 固定版式专项测试（V2）：所有 PDF 一律按原页渲染，书签大纲可用
 import fs from 'node:fs';
+import { samplePdf } from './_samples.mjs';
 if (!process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_API 指向隔离测试环境');
 }
 const API = process.env.READER_TEST_API;
 
-// 无书签的扫描/纯图 PDF；有 228 条书签的精排 PDF
-const IMAGE_PDF = 'D:/下载/抖音收藏/圍爐夜話-长文无释文.pdf';
-const BOOKMARK_PDF = 'D:/下载/抖音收藏/围炉夜话-分段-配释文.pdf';
+// 无书签的扫描/纯图 PDF；有 228 条书签的精排 PDF（样本路径见 tests/_samples.mjs）
+const IMAGE_PDF = samplePdf('圍爐夜話-长文无释文.pdf');
+const BOOKMARK_PDF = samplePdf('围炉夜话-分段-配释文.pdf');
 
 let pass = 0, fail = 0;
 function check(name, ok, detail = '') {

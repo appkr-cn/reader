@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 /**
  * P1 / P2 结构化格式测试：DOCX、EPUB、Markdown
  *
- *   READER_TEST_API=http://127.0.0.1:3101/api node tests/documents.mjs
+ *   READER_TEST_API=http://127.0.0.1:3102/api node tests/documents.mjs
  */
 if (!process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_API 指向隔离测试环境');

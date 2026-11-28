@@ -2,7 +2,7 @@
 // 导航管理：由侧栏左下角「新建分类」旁的「管理」入口打开，集中一览并管理
 // 已有导航分类（重命名 / 删除 / 上下移排序 / 新增），并显示各类藏书数。
 // 与分类行的「⋯」行内操作条复用同一批事件，不重复实现业务逻辑。
-import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue';
 
 const props = defineProps({
   categories: { type: Array, required: true },

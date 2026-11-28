@@ -135,8 +135,13 @@ function ensureSkeleton(row) {
 }
 
 router.get('/', (_req, res) => {
+  // 只取列表要用的列：skeleton 是每本几百 KB 的章节骨架 JSON，列表根本不用，
+  // 跟着 b.* 一起读出来再丢掉等于白读一遍磁盘（书多时最明显）。
   const rows = db.prepare(`
-    SELECT b.*, (SELECT COUNT(*) FROM chapters c WHERE c.book_id = b.id) AS chapter_count
+    SELECT b.id, b.title, b.author, b.category_id, b.format, b.file_name, b.source_type,
+           b.rendition, b.meta, b.page_count, b.toc, b.progress_chapter, b.progress_offset,
+           b.recommendation, b.content_hash, b.file_size, b.created_at,
+           (SELECT COUNT(*) FROM chapters c WHERE c.book_id = b.id) AS chapter_count
     FROM books b ORDER BY b.created_at DESC
   `).all();
   res.json(rows.map(b => ({ ...cleanBook(b), chapterCount: b.chapter_count })));

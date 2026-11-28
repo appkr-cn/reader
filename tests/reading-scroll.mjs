@@ -11,7 +11,8 @@
 import fs from 'node:fs';
 
 import { launch } from './_browser.mjs';
-const PDF = 'D:/下载/抖音收藏/围炉夜话-分段-配释文.pdf';
+import { samplePdf } from './_samples.mjs';
+const PDF = samplePdf('围炉夜话-分段-配释文.pdf');
 // 本脚本会清空书库，强制要求显式指定隔离测试环境，禁止默认指向生产
 if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');

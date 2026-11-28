@@ -21,7 +21,6 @@ html[data-ui="light"] {
   --app-dim: #868d8a;
   --app-line: rgba(12, 14, 13, 0.13);
   --app-line-strong: rgba(12, 14, 13, 0.32);
-  --app-line-faint: rgba(12, 14, 13, 0.06);
 
   /* 系统色：单一高亮黄绿，只做标记、编号、激活态，不做大面积铺色 */
   --app-accent: #53ff18;
@@ -32,7 +31,6 @@ html[data-ui="light"] {
 
   --app-shadow: 0 26px 60px -46px rgba(10, 14, 12, 0.35);
   --app-shadow-lift: 0 18px 40px -30px rgba(10, 14, 12, 0.42);
-  --app-glow: 0 0 30px -12px rgba(83, 255, 24, 0.35);
 
   /* 书封材质：纸白 / 石白 / 墨黑，全部取自骨架色阶 */
   --app-cover-paper: #f2f1ec;
@@ -43,7 +41,6 @@ html[data-ui="light"] {
   --app-cover-ink-text: #f1f3f2;
 
   --app-grid: rgba(12, 14, 13, 0.045);
-  --app-scan: rgba(12, 14, 13, 0.025);
   --app-backdrop: rgba(244, 245, 243, 0.82);
 
   /* 字体 */
@@ -56,7 +53,6 @@ html[data-ui="light"] {
   /* 尺度 */
   --app-nav-w: 232px;
   --app-nav-w-collapsed: 68px;
-  --app-rule: 1px;
   --app-radius: 3px;
   --app-cut: 10px;
 
@@ -70,7 +66,6 @@ html[data-ui="light"] {
   /* 动效 */
   --app-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --app-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --app-dur: 0.28s;
 }
 
 html[data-ui="dark"] {
@@ -85,7 +80,6 @@ html[data-ui="dark"] {
   --app-dim: #626966;
   --app-line: rgba(255, 255, 255, 0.12);
   --app-line-strong: rgba(255, 255, 255, 0.26);
-  --app-line-faint: rgba(255, 255, 255, 0.05);
 
   --app-accent: #53ff18;
   --app-accent-strong: #53ff18;
@@ -95,7 +89,6 @@ html[data-ui="dark"] {
 
   --app-shadow: 0 30px 70px -44px rgba(0, 0, 0, 0.95);
   --app-shadow-lift: 0 24px 50px -34px rgba(0, 0, 0, 0.9);
-  --app-glow: 0 0 34px -8px rgba(83, 255, 24, 0.35);
 
   --app-cover-paper: #171919;
   --app-cover-paper-ink: #e9ece8;
@@ -105,7 +98,6 @@ html[data-ui="dark"] {
   --app-cover-ink-text: #0b0d0c;
 
   --app-grid: rgba(255, 255, 255, 0.05);
-  --app-scan: rgba(255, 255, 255, 0.02);
   --app-backdrop: rgba(10, 11, 11, 0.84);
 }
 
@@ -118,20 +110,6 @@ html[data-ui="dark"] {
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--app-dim);
-}
-
-.app-num {
-  font-family: var(--app-mono);
-  font-size: var(--app-fs-micro);
-  letter-spacing: 0.12em;
-  color: var(--app-dim);
-  font-variant-numeric: tabular-nums;
-}
-
-.app-rule {
-  height: 1px;
-  background: var(--app-line);
-  border: 0;
 }
 
 /* 点状引导线，用于章节标题与模块标题 */
@@ -155,49 +133,7 @@ html[data-ui="dark"] {
   );
 }
 
-.app-card {
-  background: var(--app-panel);
-  border: var(--app-rule) solid var(--app-line);
-  border-radius: var(--app-radius);
-  box-shadow: var(--app-shadow);
-}
-
-/* 四角标记：给重要卡片增加“档案框”感 */
-.app-corners {
-  position: relative;
-}
-.app-corners::before,
-.app-corners::after {
-  content: "";
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  border-color: var(--app-line-strong);
-  border-style: solid;
-  pointer-events: none;
-}
-.app-corners::before {
-  top: -1px;
-  left: -1px;
-  border-width: 1px 0 0 1px;
-}
-.app-corners::after {
-  right: -1px;
-  bottom: -1px;
-  border-width: 0 1px 1px 0;
-}
-
-/* 网格背景：整站底纹 */
-.app-grid-bg {
-  background-image:
-    linear-gradient(to right, var(--app-grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--app-grid) 1px, transparent 1px);
-  background-size: 56px 56px;
-  background-position: -1px -1px;
-}
-
 /* 焦点框：键盘可访问，不使用荧光绿大面积填充 */
-.app-focus:focus-visible,
 button:focus-visible {
   outline: 2px solid var(--app-accent-strong);
   outline-offset: 2px;
