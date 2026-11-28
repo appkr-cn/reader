@@ -63,6 +63,28 @@ async function main() {
   check('顶部无横向书单', await page.locator('.book-chip').count() === 0);
   check('书架面包屑存在', await page.locator('.home-top .home-chip').count() === 1);
   check('书架页导入入口存在', await page.locator('.home-import').count() === 1);
+
+  // 顶栏仓库外链：地址固定、新窗口打开、切断 opener（少一项都会被这条挡住）
+  const repo = await page.evaluate(() => {
+    const a = document.querySelector('.home-top a.repo-btn');
+    if (!a) return null;
+    const cs = getComputedStyle(a);
+    return {
+      href: a.getAttribute('href'),
+      target: a.getAttribute('target'),
+      rel: a.getAttribute('rel') || '',
+      label: a.getAttribute('aria-label') || '',
+      visible: cs.display !== 'none' && a.getBoundingClientRect().width > 0,
+      svgFill: getComputedStyle(a.querySelector('svg')).fill,
+    };
+  });
+  check('顶栏有 GitHub 仓库入口且指向 appkr-cn/reader',
+    !!repo && repo.href === 'https://github.com/appkr-cn/reader', JSON.stringify(repo));
+  check('仓库入口新窗口打开并切断 opener',
+    !!repo && repo.target === '_blank' && /noopener/.test(repo.rel) && /noreferrer/.test(repo.rel),
+    repo ? `${repo.target} / ${repo.rel}` : 'missing');
+  check('仓库入口 1440 宽可见、图标为实心填充',
+    !!repo && repo.visible && repo.svgFill !== 'none', JSON.stringify(repo && { v: repo.visible, f: repo.svgFill }));
   check('宫格封面带阅读入口提示', await page.locator('.cover-card .face-open').count() >= 3);
 
   // 2) 点封面 → 阅读 → 返回书架

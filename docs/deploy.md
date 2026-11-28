@@ -136,6 +136,32 @@ cloudflared tunnel --url http://127.0.0.1:3001
 - [ ] **CORS**：后端默认 `cors()` 放开，同源部署没问题；如果要给其他站点调用，
       改成白名单，别长期全开。
 
+### 上传接口与数据落盘
+
+公开部署前先弄清「谁都能传、文件落在哪」这两件事：
+
+| 项 | 实际行为 |
+| --- | --- |
+| 导入接口 | `POST /api/books/import`（multipart，字段 `file` + 可选 `title` / `author` / `categoryId` / `recommendation` / `force`） |
+| 鉴权 | **没有**。整个 `/api/*` 都没有账号体系，也没限流；能访问站点的人都能导入、改名、删除 |
+| 原始文件 | `<READER_DATA_DIR>/uploads/<书籍 uuid>.<真实格式>`（格式按嗅探结果，不看扩展名） |
+| 解析产物 | `<READER_DATA_DIR>/cache/<书籍 uuid>/`（EPUB / DOCX / PPTX 抽出的图片、PDF 预渲染页） |
+| 暂存 | `<READER_DATA_DIR>/tmp/<uuid>.part`，成功即 `rename` 进 uploads，失败删除 |
+| 数据库 | `<READER_DATA_DIR>/reader.db`（SQLite，含正文分块） |
+| 默认目录 | 本机直跑：`server/data/`；Docker：`/data`（卷 `reader-data`） |
+| 大小上限 | 后端 300MB / 本，Nginx `client_max_body_size 320m` |
+
+结论：
+
+- 上传的文件**只**落在数据目录里，仓库不含任何书（`.gitignore` 已排除
+  `server/data/*.db`、`uploads/*`、`cache/`、`tmp/`，只留 `uploads/.gitkeep`）。
+  换机器 = 把 `server/data` 整个搬过去，书和进度一起过去。
+- 想限制「只有我能传」，最省事的是 Nginx `auth_basic`（`deploy/nginx.conf` 里已有注释好的模板），
+  浏览器会弹出账号框，对网页和 `/api` 同时生效，应用代码不用改。
+- 目前**没有**「扫描固定文件夹自动导入」的入口，入库只走上传接口与界面「导入」按钮。
+  如果更想「把书丢进服务器某个目录，然后在页面点一下收录」，需要新增一个扫描接口
+  （读目录 → 复用同一套解析 / 判重 → 入库），并在后面同样挂上鉴权。
+
 ## 6 备份与迁移
 
 要备份的只有 `server/data`（Docker 是卷 `reader-data`）：

@@ -10,6 +10,9 @@ import BookEditor from './BookEditor.vue';
 const emit = defineEmits(['import', 'home']);
 const store = useReaderStore();
 
+// 源码仓库：顶栏只有一个入口，URL 收在这里，改地址不用翻模板
+const REPO_URL = 'https://github.com/appkr-cn/reader';
+
 const fileInput = ref(null);
 const searchInput = ref(null);
 const index = ref(0);
@@ -362,6 +365,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           @change="onFile"
         />
       </label>
+      <!-- 外链：源码仓库。新窗口打开，rel 切断 opener，避免被打开页反向操作本页 -->
+      <a
+        class="icon-btn repo-btn"
+        :href="REPO_URL"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="开源仓库（GitHub，在新窗口打开）"
+        title="GitHub 仓库：appkr-cn/reader"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+        </svg>
+      </a>
       <span v-if="metaMsg" class="meta-toast" role="status">{{ metaMsg }}</span>
     </header>
 
@@ -386,7 +402,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
             <span aria-hidden="true">↗</span>
           </button>
           <button v-if="allBooks.length" class="empty-link" @click="goRoot">查看全部书籍</button>
-          <p v-else class="empty-note">支持 .pdf / .md / .markdown / .txt，单文件不超过 80 MB</p>
+          <p v-else class="empty-note">支持 .pdf / .md / .markdown / .txt，单文件不超过 300 MB</p>
         </div>
 
         <!-- 目录 -->
@@ -770,6 +786,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   stroke-width: 1.6; stroke-linecap: round;
 }
 .icon-btn:disabled { opacity: 0.6; cursor: progress; }
+/* 仓库入口用的是实心 GitHub 标记：清掉线性图标的 stroke、只留 fill，
+   尺寸收到 15px 与 16px 线性图标视觉等重；<a> 要显式去掉下划线 */
+.repo-btn { text-decoration: none; }
+.repo-btn svg { width: 15px; height: 15px; fill: currentColor; stroke: none; }
 .meta-btn svg { transition: transform 0.2s var(--app-ease); }
 .meta-btn:hover:not(:disabled) svg { transform: rotate(-90deg); }
 .meta-btn.busy svg { animation: meta-spin 0.9s linear infinite; }
@@ -1653,5 +1673,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   .search-panel, .me-panel { animation: none; }
   /* 尊重减少动效：光束停止旋转并淡出，按钮回到普通墨底主按钮 */
   .open-btn::before { animation: none; opacity: 0; }
+}
+@media (max-width: 620px) {
+  /* 极窄屏顶栏优先保住导入 / 搜索 / 编辑 / 识别：外链入口让位，地址在 README 里 */
+  .repo-btn { display: none; }
 }
 </style>

@@ -240,6 +240,13 @@
   搜索结果行外层 `.result-item` 承载 hover / 选中态，内层**仍必须是**
   `<button class="result-row">`（`tests/home.mjs` 断言依赖），编辑按钮用 `@click.stop`，
   点它只开编辑台、不进阅读页。专项回归 `tests/book-editor.mjs`，须纳入全套回归。
+- **顶栏外链**：`.home-top` 右侧顺序固定为「重新识别 → 搜索 → 编辑书目 → 导入 → 仓库」。
+  仓库入口是 `<a class="icon-btn repo-btn">`，地址取自 `HomePane` 里的 `REPO_URL` 常量
+  （`https://github.com/appkr-cn/reader`，不带 `.git`），`target="_blank"` +
+  `rel="noopener noreferrer"`；图标用实心 GitHub 标记，`.repo-btn svg` 要显式
+  `fill: currentColor; stroke: none`，否则会继承线性图标的 `fill: none` 变成空白。
+  ≤620px 顶栏放不下时隐藏该入口（`@media` 里 `.repo-btn { display: none }`），
+  别为它挤掉导入 / 搜索 / 编辑。回归在 `tests/home.mjs` 里断言地址 / 新窗口 / rel。
 - **全局判重（内容哈希）**：唯一判据是上传原始字节的 SHA-256，文件名 / 书名 / 作者 /
   文件大小都不参与判定（实测「清税证明」文件名近似但内容不同，按名字判会误杀）。
   `books.content_hash` / `books.file_size` 由 `/import` 写入，`cleanBook` 带出；
