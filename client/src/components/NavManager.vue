@@ -19,13 +19,13 @@ const editName = ref('');
 const editInput = ref(null);
 const confirmId = ref(null);
 
-/* 站点标识：本地草稿，点「保存标识」才写回。
+/* 站点标识：本地草稿，点「保存」才写回。
    逐字 PUT 会让每个按键都打一次接口，且侧栏笔画中途跳变。 */
 const siteNameDraft = ref(props.siteName || '书斋');
 const siteIconDraft = ref(props.siteIcon || '');
 const iconInput = ref(null);
 const iconError = ref('');
-const siteSaved = ref(false);
+const siteToast = ref(false);   // 保存后的动态提示，2.4s 自动收起
 let savedTimer = null;
 
 const siteInitial = computed(() => (siteNameDraft.value.trim() || '书斋').slice(0, 1));
@@ -99,9 +99,9 @@ function saveSite() {
   const name = siteNameDraft.value.trim() || '书斋';
   siteNameDraft.value = name;
   emit('site', { siteName: name, siteIcon: siteIconDraft.value });
-  siteSaved.value = true;
+  siteToast.value = true;
   clearTimeout(savedTimer);
-  savedTimer = setTimeout(() => { siteSaved.value = false; }, 1600);
+  savedTimer = setTimeout(() => { siteToast.value = false; }, 2400);
 }
 
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -221,12 +221,13 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 站点标识：左侧导航顶部品牌 + 浏览器标题 / 图标，改完点「保存标识」 -->
+      <!-- 站点标识：左侧导航顶部品牌 + 浏览器标题 / 图标，改完点「保存」 -->
       <section class="nm-site">
         <div class="nm-site-head">
           <span class="app-label">SITE / 站点标识</span>
           <span class="nm-site-tip">显示在导航顶部与浏览器标签</span>
         </div>
+        <!-- 站点标识：单行对齐 —— 图标 36 / 名称框 34 / 操作与保存 34，全部同一基线 -->
         <div class="nm-site-row">
           <button
             class="nm-icon-pick"
@@ -238,26 +239,29 @@ onBeforeUnmount(() => {
             <img v-if="siteIconDraft" :src="siteIconDraft" alt="站点图标预览" />
             <span v-else>{{ siteInitial }}</span>
           </button>
-          <div class="nm-site-fields">
-            <input
-              v-model="siteNameDraft"
-              class="nm-site-name"
-              maxlength="12"
-              placeholder="站点名称"
-              aria-label="站点名称"
-            />
-            <div class="nm-site-ops">
-              <button class="nm-btn" type="button" @click="pickIcon">上传图标</button>
-              <button class="nm-btn ghost" type="button" :disabled="!siteIconDraft" @click="clearIcon">清除图标</button>
-            </div>
+          <input
+            v-model="siteNameDraft"
+            class="nm-site-name"
+            maxlength="12"
+            placeholder="站点名称"
+            aria-label="站点名称"
+          />
+          <div class="nm-site-ops">
+            <button class="nm-btn ghost" type="button" @click="pickIcon">上传图标</button>
+            <button class="nm-btn ghost" type="button" :disabled="!siteIconDraft" @click="clearIcon">清除图标</button>
           </div>
           <button class="nm-btn nm-site-save" type="button" :disabled="!siteDirty" @click="saveSite">
-            {{ siteSaved ? '已保存' : '保存标识' }}
+            保存
           </button>
         </div>
         <p class="nm-site-note">
-          图标裁成方形（128×128）；不设图标时用名称首字。
+          <span class="nm-site-hint">图标裁成方形（128×128）；不设图标时用名称首字。</span>
           <span v-if="iconError" class="nm-site-err">{{ iconError }}</span>
+          <Transition name="nm-toast">
+            <span v-if="siteToast" class="nm-toast" role="status">
+              <i class="nm-toast-dot"></i>已保存 · 侧栏与标签页同步
+            </span>
+          </Transition>
         </p>
         <input
           ref="iconInput"
@@ -441,13 +445,14 @@ html[data-ui="dark"] .nm-btn.danger { color: #ff7a68; }
   font-size: var(--app-fs-micro);
   color: var(--app-dim);
 }
-.nm-site-row { display: flex; align-items: center; gap: 10px; }
+/* 站点标识：单行四段一次对齐 —— 36 / 34 / 34 / 34，同一条中线 */
+.nm-site-row { display: flex; align-items: center; gap: 8px; }
 /* 图标预览块：与侧栏品牌同构（深底 + 白字），有图时铺满裁切 */
 .nm-icon-pick {
   position: relative;
-  flex: 0 0 42px;
-  width: 42px;
-  height: 42px;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -457,7 +462,7 @@ html[data-ui="dark"] .nm-btn.danger { color: #ff7a68; }
   background: var(--app-ink);
   color: var(--app-panel);
   font-family: var(--app-serif);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1;
   overflow: hidden;
@@ -472,30 +477,64 @@ html[data-ui="dark"] .nm-btn.danger { color: #ff7a68; }
   object-fit: cover;
 }
 .nm-icon-pick:hover { border-color: var(--app-accent-strong); }
-.nm-site-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .nm-site-name {
-  width: 100%;
+  flex: 1 1 180px;
+  min-width: 0;
+  height: 34px;
   border: 1px solid var(--app-line);
   border-radius: 2px;
   background: var(--app-bg);
   color: var(--app-ink);
   font-family: var(--app-sans);
   font-size: 13px;
-  padding: 6px 8px;
+  padding: 0 9px;
   outline: none;
   transition: border-color 0.16s;
 }
 .nm-site-name:focus { border-color: var(--app-accent-strong); }
-.nm-site-ops { display: flex; gap: 6px; }
-.nm-site-save { flex: 0 0 auto; }
+.nm-site-ops { display: flex; flex: 0 0 auto; gap: 6px; }
+/* 站点区的按钮统一 34 高，文字走 flex 居中，不靠 padding 凑高度 */
+.nm-site-ops .nm-btn, .nm-site-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 10px;
+}
+.nm-site-save { flex: 0 0 auto; min-width: 56px; }
 .nm-site-note {
-  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 9px 0 0;
   font-family: var(--app-mono);
   font-size: var(--app-fs-micro);
   color: var(--app-dim);
 }
-.nm-site-err { color: #c0392b; margin-left: 6px; }
+.nm-site-hint { flex: 0 1 auto; }
+.nm-site-err { color: #c0392b; }
 html[data-ui="dark"] .nm-site-err { color: #ff7a68; }
+
+/* 保存提示：从基线下浮 4px 淡入，绿点脉冲两下，2.4s 后淡出，不改变行高 */
+.nm-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 0.08em;
+  color: var(--app-accent-strong);
+  white-space: nowrap;
+}
+.nm-toast-dot {
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  animation: nm-toast-pulse 0.9s var(--app-ease) 2;
+}
+@keyframes nm-toast-pulse { 50% { opacity: 0.2; } }
+.nm-toast-enter-active { transition: opacity 0.18s var(--app-ease-out), transform 0.18s var(--app-ease-out); }
+.nm-toast-leave-active { transition: opacity 0.34s ease, transform 0.34s ease; }
+.nm-toast-enter-from, .nm-toast-leave-to { opacity: 0; transform: translateY(4px); }
 .nm-file { display: none; }
 
 .nm-foot {
@@ -515,5 +554,7 @@ html[data-ui="dark"] .nm-site-err { color: #ff7a68; }
 }
 @media (prefers-reduced-motion: reduce) {
   .nm-panel { animation: none; }
+  .nm-toast-dot { animation: none; }
+  .nm-toast-enter-active, .nm-toast-leave-active { transition: none; }
 }
 </style>

@@ -62,8 +62,14 @@ async function main() {
     await page.locator('.nm-file').setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: PNG });
     await page.waitForSelector('.nm-icon-pick img', { timeout: 4000 });
     check('选图后出现方形预览', await page.locator('.nm-icon-pick img').count() === 1);
+    check('保存按钮文案为「保存」', (await page.locator('.nm-site-save').innerText()).trim() === '保存',
+      await page.locator('.nm-site-save').innerText());
     await page.locator('.nm-site-save').click();
+    await page.waitForSelector('.nm-toast', { timeout: 2000 });
+    check('保存后浮出动态提示', (await page.locator('.nm-toast').innerText()).includes('已保存'),
+      await page.locator('.nm-toast').innerText());
     await page.waitForTimeout(500);
+    check('保存后按钮回到禁用', await page.locator('.nm-site-save').isDisabled());
 
     check('侧栏品牌名同步', (await page.locator('.brand-text strong').textContent()).trim() === NAME);
     check('侧栏品牌图标同步', await page.locator('.brand-mark img').count() === 1);
