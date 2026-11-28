@@ -297,7 +297,7 @@
   `--app-*` 令牌（`client/src/styles/tokens.css`），荧光绿仅作编号/状态/激活标记；
   阅读器四模式（分页 / 滚动 / 双页 / 图片型 PDF）与四套阅读主题是受保护区，不套用。
 - 代码复用优先：内容不同靠数据/props 驱动，禁止因内容差异复制组件。
-- 版本号以根 `package.json` 为单一数据源：当前 `1.1.0`（首个稳定版）。
+- 版本号以根 `package.json` 为单一数据源：当前 `1.1.1`（1.1.x 稳定支线）。
   `client/vite.config.js` 用 `define` 注入 `__APP_VERSION__` / `__APP_STAGE__` 供侧栏徽标显示。
 - **用户说「打版」时按这个流程走，不能只改版本号**：
   1. 先跑回归（至少 `home` / `shelf-lift` / `motion-effects` / `site-brand` / `nav` / `popover`），
