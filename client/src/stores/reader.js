@@ -17,6 +17,9 @@ const DEFAULT_SETTINGS = {
   flow: 'paginated',
   doublePage: false,
   tocOpen: true,
+  // 站点标识：侧栏顶部品牌 + 浏览器标题 / 图标。icon 为空时用名称首字
+  siteName: '书斋',
+  siteIcon: '',
 };
 
 export const useReaderStore = defineStore('reader', {
@@ -379,6 +382,14 @@ export const useReaderStore = defineStore('reader', {
       await api.settings.save({ [key]: value });
     },
 
+    // 站点标识：名称与图标一起写，避免两次 PUT 出现「名字变了图标没变」的中间态
+    async saveSite({ siteName, siteIcon }) {
+      this.settings.siteName = siteName;
+      this.settings.siteIcon = siteIcon;
+      this.applySettings();
+      await api.settings.save({ siteName, siteIcon });
+    },
+
     applySettings() {
       const s = this.settings;
       const root = document.documentElement;
@@ -394,6 +405,22 @@ export const useReaderStore = defineStore('reader', {
       root.style.setProperty('--para-gap', `${s.paraGap}px`);
       root.style.setProperty('--indent', s.indent);
       root.style.setProperty('--align', s.align);
+      this.applySite();
+    },
+
+    // 站点标识联动浏览器：标签页标题用站点名，图标用自定义图（没有就回落内置 favicon）
+    applySite() {
+      const name = String(this.settings.siteName || '').trim() || '书斋';
+      const icon = String(this.settings.siteIcon || '');
+      document.title = name;
+      let link = document.head.querySelector('link[rel="icon"]');
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        document.head.appendChild(link);
+      }
+      link.type = icon ? 'image/png' : 'image/svg+xml';
+      link.href = icon || '/favicon.svg';
     },
   },
 });

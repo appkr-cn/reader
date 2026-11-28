@@ -204,11 +204,23 @@
 - 分类管理只走左下角「管理」入口：导航行是纯选择按钮，**禁止**添加行内「⋯」、
   行内操作条或行内重命名输入（`tests/nav.mjs` 断言 `.cat-more` / `.cat-ops` / `.cat-edit`
   三者都不存在）。默认分类「全部书籍」不可改名或删除；阅读页内容管理浮层只保留书籍操作。
-- **导航管理**：左下角「新建分类」旁另有「管理」入口 → `NavManager.vue`（`Teleport to body` +
+- **浮层必须能点外部关闭**：阅读页「Aa 字体与版式」`.layout-pop`、「⚙ 内容管理」`.manage-pop`、
+  侧栏「＋ 新建分类」输入态，三处都遵守「点浮层 / 输入态以外的任何区域即收起」。
+  阅读页两个浮层用 `pointerdown`（拖完滑杆不会多出一次 click），触发按钮靠 `.tb-layout` /
+  `.tb-manage` 类排除自身；侧栏输入态必须用 `composedPath()` 判断，不能 `e.target.closest`——
+  点「＋」时按钮已被 `v-if` 换成输入框，节点脱离 DOM 会误判成外部点击。
+  回归脚本 `tests/popover.mjs`（三个区域 + 互斥 + Esc），**不得删除**。
+- **站点标识只有一处编辑入口**：`NavManager` 的「SITE / 站点标识」区块，写 `settings.siteName` /
+  `settings.siteIcon`（方形 128×128 PNG DataURL，空值用名称首字）。侧栏 `.brand-mark` /
+  `.brand-text strong`、`document.title`、`link[rel=icon]` 三处同步由 `stores/reader.js` 的
+  `applySite()` 统一处理，禁止在各组件里各写一份。保存走草稿态一次性写回（`store.saveSite`），
+  不要逐字 PUT。回归脚本 `tests/site-brand.mjs`。
+- **导航管理**：左下角「新建分类」旁的「管理」是唯一入口 → `NavManager.vue`（`Teleport to body` +
   `position: fixed` 浮层），集中做重命名 / 删除 / 上下移 / 新增，每行显示 `N 本`；
   默认分类「全部书籍」不可改名 / 删除 / 移动且固定首位；折叠态给同构图标入口。
-  两种入口复用 `SideNav` 的 `add / rename / remove / reorder` 事件，不重复实现业务逻辑；
+  浮层通过 `SideNav` 的 `add / rename / remove / reorder` 事件回到同一批业务逻辑；
   浮层不能放进 `.cat-list` 这类 `overflow` 滚动容器。
+  删除的二次确认只在浮层行内做一次，`ReaderView.onRemoveCategory` **禁止**再弹 `window.confirm`。
 - **导入先整理、后解析**：右上角导入为 `multiple` 多选；选完文件只打开 `ImportOrganize.vue`
   整理台，**禁止立刻调用 `/api/books/import`**。整理台逐本提供「书名精简重命名 / 作者 /
   归属导航分类 / 推荐语」四个可编辑字段，另有「统一归类 / 追加文件 / 移除文件」；

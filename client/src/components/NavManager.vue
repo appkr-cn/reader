@@ -1,14 +1,16 @@
 <script setup>
 // 导航管理：由侧栏左下角「新建分类」旁的「管理」入口打开，集中一览并管理
-// 已有导航分类（重命名 / 删除 / 上下移排序 / 新增），并显示各类藏书数。
-// 与分类行的「⋯」行内操作条复用同一批事件，不重复实现业务逻辑。
-import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue';
+// 已有导航分类（重命名 / 删除 / 上下移排序 / 新增），并显示各类藏书数；
+// 另含「站点标识」区块（名称 + 图标），是站点品牌唯一的编辑入口。
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
 
 const props = defineProps({
   categories: { type: Array, required: true },
   books: { type: Array, default: () => [] },
+  siteName: { type: String, default: '书斋' },
+  siteIcon: { type: String, default: '' },
 });
-const emit = defineEmits(['close', 'add', 'rename', 'remove', 'reorder']);
+const emit = defineEmits(['close', 'add', 'rename', 'remove', 'reorder', 'site']);
 
 const newName = ref('');
 const addInput = ref(null);
@@ -16,6 +18,91 @@ const editingId = ref(null);
 const editName = ref('');
 const editInput = ref(null);
 const confirmId = ref(null);
+
+/* 站点标识：本地草稿，点「保存标识」才写回。
+   逐字 PUT 会让每个按键都打一次接口，且侧栏笔画中途跳变。 */
+const siteNameDraft = ref(props.siteName || '书斋');
+const siteIconDraft = ref(props.siteIcon || '');
+const iconInput = ref(null);
+const iconError = ref('');
+const siteSaved = ref(false);
+let savedTimer = null;
+
+const siteInitial = computed(() => (siteNameDraft.value.trim() || '书斋').slice(0, 1));
+const siteDirty = computed(() =>
+  (siteNameDraft.value.trim() || '书斋') !== (props.siteName || '书斋')
+  || siteIconDraft.value !== (props.siteIcon || ''));
+
+function pickIcon() {
+  iconError.value = '';
+  iconInput.value?.click();
+}
+
+// 压成 128×128 的方形 PNG（居中裁切），DataURL 随 settings 一起存，不额外开文件路由
+function shrinkIcon(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const SIZE = 128;
+        const canvas = document.createElement('canvas');
+        canvas.width = SIZE;
+        canvas.height = SIZE;
+        const side = Math.min(img.width, img.height) || 1;
+        canvas.getContext('2d').drawImage(
+          img,
+          (img.width - side) / 2, (img.height - side) / 2, side, side,
+          0, 0, SIZE, SIZE,
+        );
+        resolve(canvas.toDataURL('image/png'));
+      } catch (e) {
+        reject(e);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('图片读取失败'));
+    };
+    img.src = url;
+  });
+}
+
+async function onIconFile(e) {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    iconError.value = '只支持图片文件';
+    return;
+  }
+  if (file.size > 4 * 1024 * 1024) {
+    iconError.value = '图片请小于 4 MB';
+    return;
+  }
+  try {
+    siteIconDraft.value = await shrinkIcon(file);
+    iconError.value = '';
+  } catch (err) {
+    iconError.value = err.message || '图标处理失败';
+  }
+}
+
+function clearIcon() {
+  siteIconDraft.value = '';
+  iconError.value = '';
+}
+
+function saveSite() {
+  const name = siteNameDraft.value.trim() || '书斋';
+  siteNameDraft.value = name;
+  emit('site', { siteName: name, siteIcon: siteIconDraft.value });
+  siteSaved.value = true;
+  clearTimeout(savedTimer);
+  savedTimer = setTimeout(() => { siteSaved.value = false; }, 1600);
+}
 
 function pad(n) { return String(n).padStart(2, '0'); }
 function isDefault(cat) { return cat.id === 1 || cat.name === '全部书籍'; }
@@ -72,7 +159,10 @@ function onKey(e) {
   }
 }
 onMounted(() => window.addEventListener('keydown', onKey));
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey);
+  clearTimeout(savedTimer);
+});
 </script>
 
 <template>
@@ -130,6 +220,53 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           </template>
         </div>
       </div>
+
+      <!-- 站点标识：左侧导航顶部品牌 + 浏览器标题 / 图标，改完点「保存标识」 -->
+      <section class="nm-site">
+        <div class="nm-site-head">
+          <span class="app-label">SITE / 站点标识</span>
+          <span class="nm-site-tip">显示在导航顶部与浏览器标签</span>
+        </div>
+        <div class="nm-site-row">
+          <button
+            class="nm-icon-pick"
+            type="button"
+            title="上传站点图标"
+            aria-label="上传站点图标"
+            @click="pickIcon"
+          >
+            <img v-if="siteIconDraft" :src="siteIconDraft" alt="站点图标预览" />
+            <span v-else>{{ siteInitial }}</span>
+          </button>
+          <div class="nm-site-fields">
+            <input
+              v-model="siteNameDraft"
+              class="nm-site-name"
+              maxlength="12"
+              placeholder="站点名称"
+              aria-label="站点名称"
+            />
+            <div class="nm-site-ops">
+              <button class="nm-btn" type="button" @click="pickIcon">上传图标</button>
+              <button class="nm-btn ghost" type="button" :disabled="!siteIconDraft" @click="clearIcon">清除图标</button>
+            </div>
+          </div>
+          <button class="nm-btn nm-site-save" type="button" :disabled="!siteDirty" @click="saveSite">
+            {{ siteSaved ? '已保存' : '保存标识' }}
+          </button>
+        </div>
+        <p class="nm-site-note">
+          图标裁成方形（128×128）；不设图标时用名称首字。
+          <span v-if="iconError" class="nm-site-err">{{ iconError }}</span>
+        </p>
+        <input
+          ref="iconInput"
+          class="nm-file"
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          @change="onIconFile"
+        />
+      </section>
 
       <footer class="nm-foot">
         <span class="app-label">新建分类</span>
@@ -286,6 +423,81 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .nm-btn.danger:hover:not(:disabled) { color: #b4453a; border-color: #b4453a; }
 html[data-ui="dark"] .nm-btn.danger { color: #ff7a68; }
 
+/* 站点标识 */
+.nm-site {
+  flex: 0 0 auto;
+  padding: 12px 18px 14px;
+  border-top: 1px solid var(--app-line);
+}
+.nm-site-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 9px;
+}
+.nm-site-head .app-label { color: var(--app-accent-strong); }
+.nm-site-tip {
+  font-family: var(--app-mono);
+  font-size: var(--app-fs-micro);
+  color: var(--app-dim);
+}
+.nm-site-row { display: flex; align-items: center; gap: 10px; }
+/* 图标预览块：与侧栏品牌同构（深底 + 白字），有图时铺满裁切 */
+.nm-icon-pick {
+  position: relative;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--app-line-strong);
+  border-radius: 2px;
+  background: var(--app-ink);
+  color: var(--app-panel);
+  font-family: var(--app-serif);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.16s;
+}
+.nm-icon-pick img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.nm-icon-pick:hover { border-color: var(--app-accent-strong); }
+.nm-site-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.nm-site-name {
+  width: 100%;
+  border: 1px solid var(--app-line);
+  border-radius: 2px;
+  background: var(--app-bg);
+  color: var(--app-ink);
+  font-family: var(--app-sans);
+  font-size: 13px;
+  padding: 6px 8px;
+  outline: none;
+  transition: border-color 0.16s;
+}
+.nm-site-name:focus { border-color: var(--app-accent-strong); }
+.nm-site-ops { display: flex; gap: 6px; }
+.nm-site-save { flex: 0 0 auto; }
+.nm-site-note {
+  margin: 8px 0 0;
+  font-family: var(--app-mono);
+  font-size: var(--app-fs-micro);
+  color: var(--app-dim);
+}
+.nm-site-err { color: #c0392b; margin-left: 6px; }
+html[data-ui="dark"] .nm-site-err { color: #ff7a68; }
+.nm-file { display: none; }
+
 .nm-foot {
   flex: 0 0 auto;
   display: flex;
@@ -299,6 +511,7 @@ html[data-ui="dark"] .nm-btn.danger { color: #ff7a68; }
 @media (max-width: 620px) {
   .nm-row { flex-wrap: wrap; }
   .nm-count, .nm-tag { display: none; }
+  .nm-site-row { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   .nm-panel { animation: none; }

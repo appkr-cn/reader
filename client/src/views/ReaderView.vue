@@ -122,6 +122,19 @@ function openManage() {
   layoutOpen.value = false;
 }
 
+/* 浮层外点关闭：点正文 / 底栏 / 目录等任意空白处都要收起，
+   但点浮层内部（滑杆、输入框、按钮）或它自己的触发按钮不能误关。
+   用 pointerdown 而不是 click —— 拖完滑杆松手不会产生一次「外部点击」。 */
+function onDocPointerDown(e) {
+  const t = e.target;
+  if (layoutOpen.value && !t.closest('.layout-pop') && !t.closest('.tb-layout')) {
+    layoutOpen.value = false;
+  }
+  if (manageOpen.value && !t.closest('.manage-pop') && !t.closest('.tb-manage')) {
+    manageOpen.value = false;
+  }
+}
+
 // 侧栏分类操作
 function onRenameCategory({ id, name }) {
   return store.renameCategory(id, name);
@@ -144,6 +157,7 @@ async function doRemoveBook() {
 onMounted(async () => {
   window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
   document.addEventListener('pointerleave', onWindowPointerLeave);
+  document.addEventListener('pointerdown', onDocPointerDown);
   await store.init();
   // 便于直接分享发现页：/?view=home；主页默认就是发现版面
   if (new URLSearchParams(window.location.search).get('view') === 'home') store.goHome();
@@ -152,6 +166,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('pointermove', onWindowPointerMove);
   document.removeEventListener('pointerleave', onWindowPointerLeave);
+  document.removeEventListener('pointerdown', onDocPointerDown);
 });
 
 // HomePane 的整理台已让用户在入库前逐本核对书名 / 作者 / 归属导航 / 推荐语，
@@ -190,6 +205,8 @@ async function onImport(items) {
       :active-id="store.activeCategoryId"
       :collapsed="!!store.settings.sidebarCollapsed"
       :discover-active="store.libraryActive && store.homeNav"
+      :site-name="store.settings.siteName"
+      :site-icon="store.settings.siteIcon"
       @select="store.browseCategory"
       @home="store.goHome()"
       @toggle="store.updateSetting('sidebarCollapsed', !store.settings.sidebarCollapsed)"
@@ -197,6 +214,7 @@ async function onImport(items) {
       @reorder="store.reorderCategories"
       @rename="onRenameCategory"
       @remove="onRemoveCategory"
+      @site="store.saveSite($event)"
     />
 
     <main class="main">
@@ -236,8 +254,8 @@ async function onImport(items) {
               <button :class="{ on: doublePage }" :disabled="flow !== 'paginated'" @click="toggleDouble">双页</button>
             </div>
             <span class="sep" />
-            <button class="tb icon" title="字体与版式" @click="openLayout">Aa</button>
-            <button class="tb icon" title="内容管理" @click="openManage">⚙</button>
+            <button class="tb icon tb-layout" title="字体与版式" :aria-expanded="layoutOpen" @click="openLayout">Aa</button>
+            <button class="tb icon tb-manage" title="内容管理" :aria-expanded="manageOpen" @click="openManage">⚙</button>
           </header>
 
           <section class="stage" :class="{ 'stage-image': isFixed, 'stage-slides': isSlides }" @click="onStageClick">
@@ -379,7 +397,7 @@ async function onImport(items) {
           <button class="danger" @click="doRemoveBook">删除</button>
         </div>
       </div>
-      <p class="pop-note">分类的重命名、排序与删除已移到左侧导航：鼠标移到分类行，点右侧「⋯」。删除书籍会同时移除已缓存的骨架与原文；进度自动保存。</p>
+      <p class="pop-note">分类的重命名、排序与删除在左侧导航左下角的「管理」里。删除书籍会同时移除已缓存的骨架与原文；进度自动保存。</p>
     </div>
 
     <div v-if="store.loading" class="loading">加载中…</div>

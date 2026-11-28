@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import NavManager from './NavManager.vue';
 
 // 版本号与阶段由 vite.config.js 从根 package.json 注入，避免多处硬编码
@@ -12,8 +12,14 @@ const props = defineProps({
   activeId: { type: [Number, String], default: 1 },
   collapsed: { type: Boolean, default: false },
   discoverActive: { type: Boolean, default: false },
+  // 站点标识：名称与图标可在「导航管理」里改，默认用「书斋」+ 名称首字
+  siteName: { type: String, default: '书斋' },
+  siteIcon: { type: String, default: '' },
 });
-const emit = defineEmits(['select', 'home', 'toggle', 'add', 'reorder', 'rename', 'remove']);
+const emit = defineEmits(['select', 'home', 'toggle', 'add', 'reorder', 'rename', 'remove', 'site']);
+
+// 没有自定义图标时，品牌块用站点名首字占位
+const siteInitial = computed(() => (String(props.siteName || '').trim() || '书斋').slice(0, 1));
 
 // 导航管理：左下角「新建分类」旁打开集中管理浮层，复用分类行的同一批事件
 const managerOpen = ref(false);
@@ -60,9 +66,30 @@ function hideTip() { tip.value = null; }
 function addFromCollapsed() {
   hideTip();
   emit('toggle');
+  openAdd();
+}
+
+// 展开新建输入并直接聚焦：点「＋」就能打字，Esc 也才有落点
+function openAdd() {
   showAdd.value = true;
   nextTick(() => addInput.value?.focus());
 }
+
+/* 新建分类输入态：点侧栏其它位置或页面任意空白处都应收起，
+   否则输入框会一直挂在底部。
+   用 composedPath 而不是 e.target.closest —— 点「＋ 新建分类」时按钮会被
+   v-if 立刻换成输入框，节点已脱离 DOM，closest 找不到祖先会误判成外部点击。 */
+function onDocClick(e) {
+  if (!showAdd.value) return;
+  const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+  const inside = path.some(n => n instanceof Element
+    && (n.classList.contains('side-add') || n.classList.contains('add-icon')));
+  if (inside) return;
+  showAdd.value = false;
+}
+
+onMounted(() => document.addEventListener('click', onDocClick));
+onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
 </script>
 
 <template>
@@ -75,9 +102,13 @@ function addFromCollapsed() {
         aria-label="回到发现主页"
         @click="emit('home')"
       >
-        <span class="brand-mark" aria-hidden="true">阅<i></i></span>
+        <span class="brand-mark" aria-hidden="true">
+          <img v-if="siteIcon" :src="siteIcon" alt="" />
+          <template v-else>{{ siteInitial }}</template>
+          <i></i>
+        </span>
         <span v-if="!collapsed" class="brand-text">
-          <strong>书斋</strong>
+          <strong>{{ siteName || '书斋' }}</strong>
           <small>READING / ARCHIVE</small>
         </span>
       </button>
@@ -181,7 +212,7 @@ function addFromCollapsed() {
         <button @click="add">确定</button>
       </template>
       <template v-else>
-        <button class="add-btn" @click="showAdd = true">
+        <button class="add-btn" @click="openAdd">
           <span aria-hidden="true">＋</span> 新建分类
         </button>
         <button
@@ -214,11 +245,14 @@ function addFromCollapsed() {
       v-if="managerOpen"
       :categories="categories"
       :books="books"
+      :site-name="siteName"
+      :site-icon="siteIcon"
       @close="managerOpen = false"
       @add="(name) => emit('add', name)"
       @rename="(payload) => emit('rename', payload)"
       @remove="(cat) => emit('remove', cat)"
       @reorder="(ids) => emit('reorder', ids)"
+      @site="(v) => emit('site', v)"
     />
   </Teleport>
 
@@ -291,6 +325,15 @@ function addFromCollapsed() {
   font-size: 16px;
   font-weight: 600;
   line-height: 1;
+  border-radius: 1px;
+}
+/* 自定义图标：铺满 30×30 方块做方形裁切，右下角荧光块继续叠在上面 */
+.brand-mark img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   border-radius: 1px;
 }
 .brand-mark i {

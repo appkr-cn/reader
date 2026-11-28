@@ -153,6 +153,8 @@ const defaultSettings = {
   // 新版正文区排版参数
   measure: 720, padX: 46, paraGap: 14, indent: '2em', align: 'justify',
   flow: 'paginated', doublePage: false, tocOpen: true,
+  // 站点标识：侧栏顶部品牌 + 浏览器标题 / 图标。icon 为空时用名称首字
+  siteName: '书斋', siteIcon: '',
 };
 const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
 Object.entries(defaultSettings).forEach(([k, v]) => insertSetting.run(k, JSON.stringify(v)));
