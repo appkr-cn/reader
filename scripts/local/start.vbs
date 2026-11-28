@@ -1,6 +1,5 @@
 ' Reader local build - silent start (no console window).
-' Paths are derived from this script's own location, so the folder can be
-' renamed or moved to another drive without editing anything.
+' Paths come from this script's own location, so the folder can be renamed or moved.
 Option Explicit
 Dim fso, sh, root, cmd
 Set fso = CreateObject("Scripting.FileSystemObject")

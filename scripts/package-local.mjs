@@ -143,12 +143,18 @@ if (WITH_DATA) {
 step('写入启动 / 停止脚本与说明');
 const writeText = (name, text) => fs.writeFileSync(path.join(OUT, name), text, 'utf8');
 const copyFromTemplate = (from, to) => fs.copyFileSync(path.join(TEMPLATE, from), path.join(OUT, to));
+// .vbs / .cmd 必须是 CRLF：VBScript 解析器遇到纯 LF 会报「缺少语句」，
+// 而这些模板在仓库里可能被 git 归一成 LF，所以复制时统一转换。
+const copyAsCrlf = (from, to) => {
+  const text = fs.readFileSync(path.join(TEMPLATE, from), 'utf8').replace(/\r?\n/g, '\r\n');
+  fs.writeFileSync(path.join(OUT, to), text, 'utf8');
+};
 
 copyFromTemplate('launch.js', 'launch.js');
 copyFromTemplate('stop.js', 'stop.js');
-copyFromTemplate('start.vbs', '启动.vbs');
-copyFromTemplate('stop.vbs', '停止.vbs');
-copyFromTemplate('start.cmd', '启动-备用.cmd');
+copyAsCrlf('start.vbs', '启动.vbs');
+copyAsCrlf('stop.vbs', '停止.vbs');
+copyAsCrlf('start.cmd', '启动-备用.cmd');
 
 // 说明文件加 UTF-8 BOM：老版记事本按 GBK 打开会乱码
 const readme = fs.readFileSync(path.join(TEMPLATE, 'README.txt'), 'utf8')
