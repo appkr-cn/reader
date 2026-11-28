@@ -323,4 +323,4 @@
   `proxy_read_timeout 300s`）、`deploy/ecosystem.config.cjs`（PM2 **单实例 fork**，
   SQLite 单写者禁止 cluster）；完整步骤与故障排查见 `docs/deploy.md`。
   应用本身**没有登录体系**，暴露公网前必须在反代层加 Basic Auth 或限制内网访问。
-- 项目根目录：`D:/Projects/reader/`。
+- 项目根目录：仓库根（clone 后的当前目录）。文档里不写本机绝对路径。
