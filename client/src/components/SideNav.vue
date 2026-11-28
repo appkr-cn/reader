@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, nextTick } from 'vue';
 import NavManager from './NavManager.vue';
 
 // 版本号与阶段由 vite.config.js 从根 package.json 注入，避免多处硬编码
@@ -21,12 +21,6 @@ const managerOpen = ref(false);
 const newName = ref('');
 const showAdd = ref(false);
 const addInput = ref(null);
-
-// 分类行内操作：⋯ 展开操作条，重命名走行内输入
-const openOpsId = ref(null);
-const editingId = ref(null);
-const editName = ref('');
-const editInput = ref(null);
 
 // 折叠态提示：挂到 body，避免被侧栏 overflow 裁剪
 const tip = ref(null);
@@ -51,13 +45,8 @@ function add() {
   showAdd.value = false;
 }
 
-function move(index, delta) {
-  const ids = props.categories.map(c => c.id);
-  const target = index + delta;
-  if (target < 0 || target >= ids.length) return;
-  [ids[index], ids[target]] = [ids[target], ids[index]];
-  emit('reorder', ids);
-}
+// 分类的重命名 / 排序 / 删除只在左下角「管理」浮层里做，
+// 导航行本身是纯选择按钮，不做行内操作条。
 
 function showTip(event, label) {
   if (!props.collapsed) return;
@@ -67,39 +56,6 @@ function showTip(event, label) {
 }
 function hideTip() { tip.value = null; }
 
-function toggleOps(id) {
-  editingId.value = null;
-  openOpsId.value = openOpsId.value === id ? null : id;
-}
-function closeOps() { openOpsId.value = null; }
-
-function startRename(cat) {
-  openOpsId.value = null;
-  editingId.value = cat.id;
-  editName.value = cat.name;
-  nextTick(() => {
-    editInput.value?.focus();
-    editInput.value?.select();
-  });
-}
-function bindEdit(el) { if (el) editInput.value = el; }
-
-function commitRename() {
-  const id = editingId.value;
-  if (id == null) return;
-  const next = editName.value.trim();
-  const old = props.categories.find(c => c.id === id)?.name;
-  editingId.value = null;
-  if (!next || next === old) return;
-  emit('rename', { id, name: next });
-}
-function cancelRename() { editingId.value = null; }
-
-function askRemove(cat) {
-  openOpsId.value = null;
-  emit('remove', cat);
-}
-
 // 折叠态点「＋」：展开侧栏并直接进入新建输入
 function addFromCollapsed() {
   hideTip();
@@ -107,9 +63,6 @@ function addFromCollapsed() {
   showAdd.value = true;
   nextTick(() => addInput.value?.focus());
 }
-
-onMounted(() => document.addEventListener('click', closeOps));
-onBeforeUnmount(() => document.removeEventListener('click', closeOps));
 </script>
 
 <template>
@@ -147,7 +100,7 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
         class="cat-item discover-item"
         :class="{ active: discoverActive, 'icon-mode': collapsed }"
         :title="collapsed ? undefined : '发现（3D 书架）'"
-        @click="openOpsId = null; emit('home')"
+        @click="emit('home')"
         @mouseenter="showTip($event, '发现')"
         @mouseleave="hideTip"
       >
@@ -162,26 +115,11 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
       </button>
 
       <template v-for="(cat, i) in categories" :key="cat.id">
-        <!-- 重命名：整行换成输入框，避免嵌套交互元素 -->
-        <div v-if="editingId === cat.id" class="cat-edit">
-          <input
-            :ref="bindEdit"
-            v-model="editName"
-            maxlength="24"
-            aria-label="分类名称"
-            @keyup.enter="commitRename"
-            @keyup.esc="cancelRename"
-            @blur="commitRename"
-          />
-          <button class="cat-edit-save" @mousedown.prevent="commitRename">保存</button>
-        </div>
-
         <button
-          v-else
           class="cat-item"
-          :class="{ active: cat.id === activeId && !discoverActive, 'icon-mode': collapsed, 'ops-open': openOpsId === cat.id }"
+          :class="{ active: cat.id === activeId && !discoverActive, 'icon-mode': collapsed }"
           :title="collapsed ? undefined : cat.name"
-          @click="openOpsId = null; emit('select', cat.id)"
+          @click="emit('select', cat.id)"
           @mouseenter="showTip($event, cat.name)"
           @mouseleave="hideTip"
         >
@@ -192,25 +130,7 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
               <path :d="iconPath(i)" />
             </svg>
           </span>
-          <span
-            v-if="!collapsed && cat.id !== 1"
-            class="cat-more"
-            role="button"
-            tabindex="-1"
-            :aria-expanded="openOpsId === cat.id"
-            title="分类操作"
-            @click.stop="toggleOps(cat.id)"
-          >⋯</span>
         </button>
-
-        <!-- 操作条：列表内展开，不走浮层，避免被滚动容器裁剪 -->
-        <div v-if="!collapsed && openOpsId === cat.id" class="cat-ops" @click.stop>
-          <button class="wide" @click="startRename(cat)">重命名</button>
-          <button class="wide danger" @click="askRemove(cat)">删除</button>
-          <span class="ops-sep" aria-hidden="true"></span>
-          <button class="sq" :disabled="i === 0" title="上移" aria-label="上移" @click="move(i, -1)">↑</button>
-          <button class="sq" :disabled="i === categories.length - 1" title="下移" aria-label="下移" @click="move(i, 1)">↓</button>
-        </div>
       </template>
 
       <!-- 折叠态的新建 / 管理入口：与图标同排，无分隔线 -->
@@ -468,7 +388,6 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
   width: 2px;
   background: var(--app-accent);
 }
-.cat-item.ops-open { background: var(--app-panel); border-color: var(--app-line-strong); color: var(--app-ink); }
 .cat-no {
   font-family: var(--app-mono);
   font-size: var(--app-fs-micro);
@@ -487,104 +406,6 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOps));
 }
 .discover-item.active { border-bottom-color: var(--app-line); }
 
-/* 行内「⋯」：hover 或展开时才显形 */
-.cat-more {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 2px;
-  color: var(--app-dim);
-  font-size: 13px;
-  line-height: 1;
-  opacity: 0;
-  transition: opacity 0.16s, color 0.16s, background 0.16s;
-}
-.cat-item:hover .cat-more,
-.cat-item.ops-open .cat-more,
-.cat-more:focus-visible { opacity: 1; }
-.cat-more:hover { color: var(--app-ink); background: var(--app-bg-2); }
-
-/* 操作条 */
-.cat-ops {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: -1px 0 4px;
-  padding: 5px 4px 5px 16px;
-  animation: ops-in 0.16s var(--app-ease);
-}
-.ops-sep {
-  flex: 0 0 auto;
-  width: 1px;
-  height: 14px;
-  background: var(--app-line);
-  margin: 0 2px;
-}
-@keyframes ops-in {
-  from { opacity: 0; transform: translateY(-3px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.cat-ops button {
-  padding: 5px 6px;
-  border: 1px solid var(--app-line);
-  border-radius: 2px;
-  background: transparent;
-  color: var(--app-muted);
-  font-family: var(--app-mono);
-  font-size: var(--app-fs-micro);
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color 0.16s, border-color 0.16s, background 0.16s;
-}
-.cat-ops button.wide { flex: 1 1 auto; }
-.cat-ops button.sq { flex: 0 0 22px; padding: 5px 0; font-size: var(--app-fs-micro); }
-.cat-ops button:hover:not(:disabled) {
-  color: var(--app-ink);
-  border-color: var(--app-line-strong);
-  background: var(--app-panel);
-}
-.cat-ops button:disabled { opacity: 0.34; cursor: not-allowed; }
-.cat-ops button.danger:hover:not(:disabled) { color: #c0392b; border-color: currentColor; }
-html[data-ui="dark"] .cat-ops button.danger:hover:not(:disabled) { color: #ff7a68; }
-
-/* 重命名输入行 */
-.cat-edit {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  margin-bottom: 4px;
-  padding: 3px 3px 3px 4px;
-  border: 1px solid var(--app-accent-line);
-  border-radius: 2px;
-  background: var(--app-panel);
-}
-.cat-edit input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--app-ink);
-  font-family: var(--app-sans);
-  font-size: 13px;
-  padding: 4px 2px;
-  outline: none;
-}
-.cat-edit-save {
-  flex: 0 0 auto;
-  padding: 4px 7px;
-  border: 1px solid var(--app-line);
-  border-radius: 2px;
-  background: transparent;
-  color: var(--app-muted);
-  font-family: var(--app-mono);
-  font-size: var(--app-fs-micro);
-  cursor: pointer;
-}
-.cat-edit-save:hover { color: var(--app-ink); border-color: var(--app-line-strong); }
 
 /* 新建分类 */
 .side-add {

@@ -45,85 +45,73 @@ async function main() {
   check('新建分类出现在侧栏', await page.locator('.cat-item', { hasText: '导航测试分类' }).count() === 1);
   check('新建分类写入后端', (await getCats()).some(c => c.name === '导航测试分类'));
 
+  // 再建一个锚点分类：排序用例要有一个可交换的邻居，避免测试分类位次为 1 时按钮禁用
+  await page.locator('.add-btn').click();
+  await page.locator('.side-add input').fill('导航测试锚点');
+  await page.locator('.side-add input').press('Enter');
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('.cat-item')].some(el => el.textContent.includes('导航测试锚点')),
+    null, { timeout: 6000 });
+
   const target = page.locator('.cat-item', { hasText: '导航测试分类' });
   const defaultRow = page.locator('.cat-item', { hasText: '全部书籍' });
 
-  // ---------------- 默认分类不可编辑 ----------------
-  check('默认分类无操作入口', await defaultRow.locator('.cat-more').count() === 0);
-
-  // ---------------- ⋯ 显隐 ----------------
-  const opacityIdle = await target.locator('.cat-more').evaluate(el => getComputedStyle(el).opacity);
+  // ---------------- 导航行不再有行内操作入口 ----------------
+  // 分类的重命名 / 排序 / 删除统一收进左下角「管理」浮层，导航行只是纯选择按钮。
+  check('导航行没有 ⋯ 操作按钮', await page.locator('.cat-more').count() === 0);
+  check('默认分类同样无行内操作', await defaultRow.locator('.cat-more').count() === 0);
   await target.hover();
-  await page.waitForTimeout(320);
-  const opacityHover = await target.locator('.cat-more').evaluate(el => getComputedStyle(el).opacity);
-  check('⋯ 平时隐藏、悬停显形', Number(opacityIdle) < 0.1 && Number(opacityHover) > 0.9,
-    `${opacityIdle} -> ${opacityHover}`);
+  await page.waitForTimeout(280);
+  check('悬停导航行也不出现操作条', await page.locator('.cat-ops').count() === 0);
+  check('行内重命名输入已移除', await page.locator('.cat-edit').count() === 0);
 
-  await target.locator('.cat-more').click();
-  await page.waitForSelector('.cat-ops');
-  const opsText = (await page.locator('.cat-ops button').allTextContents()).join('|');
-  check('操作条包含重命名与删除', /重命名/.test(opsText) && /删除/.test(opsText), opsText);
-  check('操作条包含上下移', /↑/.test(opsText) && /↓/.test(opsText), opsText);
-
-  // 点外部关闭
-  await page.locator('.main').click({ position: { x: 400, y: 300 } });
-  await page.waitForTimeout(200);
-  check('点击外部关闭操作条', await page.locator('.cat-ops').count() === 0);
-
-  // ---------------- 重命名 ----------------
-  await target.hover();
-  await target.locator('.cat-more').click();
-  await page.locator('.cat-ops button', { hasText: '重命名' }).click();
-  await page.waitForSelector('.cat-edit input');
-  check('重命名进入行内输入', await page.locator('.cat-edit input').inputValue() === '导航测试分类');
-  const focused = await page.evaluate(() => document.activeElement?.tagName === 'INPUT');
-  check('重命名输入框自动聚焦', focused);
-
-  await page.locator('.cat-edit input').fill('导航测试改名');
-  await page.locator('.cat-edit input').press('Enter');
+  // ---------------- 管理浮层：重命名 ----------------
+  await page.locator('.manage-btn').click();
+  await page.waitForSelector('.nm-panel');
+  await page.locator('.nm-row', { hasText: '导航测试分类' })
+    .getByRole('button', { name: '重命名' }).click();
+  await page.locator('.nm-row.editing .nm-edit-input').fill('导航测试改名');
+  await page.locator('.nm-row.editing').getByRole('button', { name: '保存' }).click();
   await page.waitForFunction(() =>
     [...document.querySelectorAll('.cat-item')].some(el => el.textContent.includes('导航测试改名')),
     null, { timeout: 6000 });
-  check('重命名即时生效', await page.locator('.cat-item', { hasText: '导航测试改名' }).count() === 1);
+  check('管理浮层重命名同步到侧栏', await page.locator('.cat-item', { hasText: '导航测试改名' }).count() === 1);
   check('重命名写入后端', (await getCats()).some(c => c.name === '导航测试改名'));
 
-  // Esc 取消
-  const row2 = page.locator('.cat-item', { hasText: '导航测试改名' });
-  await row2.hover();
-  await row2.locator('.cat-more').click();
-  await page.locator('.cat-ops button', { hasText: '重命名' }).click();
-  await page.locator('.cat-edit input').fill('不应保存的名字');
-  await page.locator('.cat-edit input').press('Escape');
-  await page.waitForTimeout(300);
-  check('Esc 取消重命名不落库', (await getCats()).some(c => c.name === '导航测试改名'));
-  check('取消后回到普通行', await page.locator('.cat-edit').count() === 0);
-
-  // ---------------- 排序 ----------------
+  // ---------------- 管理浮层：排序 ----------------
   const before = (await getCats()).map(c => c.name);
-  const moved = page.locator('.cat-item', { hasText: '导航测试改名' });
-  await moved.hover();
-  await moved.locator('.cat-more').click();
-  await page.locator('.cat-ops button.sq').first().click();
-  await page.waitForTimeout(500);
+  await page.locator('.nm-row', { hasText: '导航测试改名' })
+    .getByRole('button', { name: '下移' }).click();
+  await page.waitForTimeout(700);
   const after = (await getCats()).map(c => c.name);
   const iBefore = before.indexOf('导航测试改名');
   const iAfter = after.indexOf('导航测试改名');
-  check('上移改变分类顺序', iAfter === iBefore - 1, `${before.join(',')} -> ${after.join(',')}`);
+  check('管理浮层下移改变分类顺序', iAfter === iBefore + 1, `${before.join(',')} -> ${after.join(',')}`);
+  // 下移是「与下一个分类交换」，锚点会来到改名项之前
+  check('锚点随交换移到改名项之前',
+    (await getCats()).map(c => c.name).indexOf('导航测试锚点') === iAfter - 1);
+  const sideNames = (await page.locator('.cat-item:not(.discover-item) .cat-name').allTextContents())
+    .map(t => t.trim());
+  check('侧栏顺序与后端一致',
+    sideNames.join('|') === (await getCats()).map(c => c.name).join('|'),
+    `${sideNames.join('|')} vs ${(await getCats()).map(c => c.name).join('|')}`);
 
-  // ---------------- 删除 ----------------
-  // 上移后操作条仍挂在原分类上，先点外部收起，避免再次点 ⋯ 把菜单关掉
-  await page.locator('.main').click({ position: { x: 400, y: 300 } });
-  await page.waitForTimeout(200);
-  const delRow = page.locator('.cat-item', { hasText: '导航测试改名' });
-  await delRow.hover();
-  await delRow.locator('.cat-more').click();
-  page.once('dialog', d => d.accept());
-  await page.locator('.cat-ops button', { hasText: '删除' }).click();
+  // ---------------- 管理浮层：删除 ----------------
+  await page.locator('.nm-row', { hasText: '导航测试改名' })
+    .getByRole('button', { name: '删除' }).click();
+  await page.locator('.nm-row.confirming').getByRole('button', { name: '确认删除' }).click();
   await page.waitForFunction(() =>
     ![...document.querySelectorAll('.cat-item')].some(el => el.textContent.includes('导航测试改名')),
     null, { timeout: 6000 });
   check('删除分类从侧栏移除', await page.locator('.cat-item', { hasText: '导航测试改名' }).count() === 0);
   check('删除分类同步后端', !(await getCats()).some(c => c.name === '导航测试改名'));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.nm-panel', { state: 'hidden', timeout: 5000 });
+
+  // 清掉锚点，别留给后续脚本
+  for (const c of await getCats()) {
+    if (c.name === '导航测试锚点') await fetch(`${API}/categories/${c.id}`, { method: 'DELETE' });
+  }
 
   // ---------------- 折叠态 ----------------
   await page.locator('.collapse-btn').click();

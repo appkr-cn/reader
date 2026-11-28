@@ -126,13 +126,9 @@ function openManage() {
 function onRenameCategory({ id, name }) {
   return store.renameCategory(id, name);
 }
-async function onRemoveCategory(cat) {
-  const count = store.books.filter(b => b.categoryId === cat.id).length;
-  const msg = count
-    ? `删除分类「${cat.name}」？该分类下 ${count} 本书会移到「全部书籍」，文件不会被删除。`
-    : `删除分类「${cat.name}」？`;
-  if (!window.confirm(msg)) return;
-  await store.removeCategory(cat.id);
+// 二次确认由「导航管理」浮层就地完成（文案里带该分类藏书数），这里直接执行
+function onRemoveCategory(cat) {
+  return store.removeCategory(cat.id);
 }
 
 async function doRenameBook() {

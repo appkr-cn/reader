@@ -30,11 +30,23 @@ async function ensureBooks(n = 4) {
   return books();
 }
 
+// 隔离库可能刚被清空，分类自己兜底建一个，脚本才能重复跑
+async function ensureCategory(name) {
+  const found = (await cats()).find(c => c.name === name);
+  if (found) return found;
+  await fetch(`${API}/categories`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
+  const created = (await cats()).find(c => c.name === name);
+  if (!created) throw new Error(`建分类失败：${name}`);
+  return created;
+}
+
 async function main() {
   await ensureBooks(4);
   const before = await books();
-  const target = (await cats()).find(c => c.name === '技术阅读');
-  if (!target) throw new Error('缺少「技术阅读」分类');
+  const target = await ensureCategory('技术阅读');
 
   const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
