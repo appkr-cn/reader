@@ -190,7 +190,8 @@ npm run build
 pm2 restart reader                                            # 或 docker compose up -d --build
 ```
 
-发版前记得同步版本号（见 `AGENTS.md` 版本约定），`/api/status` 和各处徽标会跟着变。
+发版前先按 `AGENTS.md` 的「打版」流程判定版本位、更新 `CHANGELOG.md` 并同步版本号，
+`/api/status` 与侧栏徽标会跟着变。
 
 ## 8 常见故障
 

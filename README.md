@@ -144,6 +144,7 @@ reader/
 ├── docs/                       设计系统、格式方案、PDF 渲染、元数据、排版、部署
 ├── deploy/                     nginx.conf / PM2 配置
 ├── Dockerfile                  单镜像：前端构建 + 后端 + 健康检查
+├── CHANGELOG.md                版本记录与打版判定规则
 └── AGENTS.md                   项目协作规范与硬性契约
 ```
 
@@ -227,6 +228,7 @@ export READER_SAMPLE_DIR="$HOME/Downloads/reader-samples"
 | [`docs/metadata.md`](docs/metadata.md) | 书名 / 作者识别规则 |
 | [`docs/typography.md`](docs/typography.md) | 正文排版、分页与度量 |
 | [`docs/deploy.md`](docs/deploy.md) | 部署上线：Docker / PM2 + Nginx + HTTPS、备份迁移、故障排查 |
+| [`CHANGELOG.md`](CHANGELOG.md) | 版本记录：每个版本改了什么，以及打版时怎么判定版本位 |
 | [`AGENTS.md`](AGENTS.md) | 硬性契约（导航解耦、按需加载正文、书架几何、判重规则等） |
 
 ## 已知限制

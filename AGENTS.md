@@ -138,7 +138,7 @@
   `标题非泛化编号` 只对**多章**文档生效：单章且原文无标题的 DOCX 用「第 1 节」兜底是正常结果。
 - **下方切换与当前书联动**：`HomePane` 的 `index` 仍是信息区 / 轮播 / 开卷的唯一来源；
   另设 `activeIndex`（初始 `null` = 陈列态），点击书脊 / 箭头 / ← → / 拖动后与 `index` 同步并
-  传给 `BookShelf3D`。对应书加唯一 `.current` 标记（荧光顶条 + 描边、不抬书）与
+  传给 `BookShelf3D`。对应书加唯一 `.current` 标记（四边统一的 1px 荧光描边、不抬书）与
   `aria-selected="true"`，并由 `scrollToIndex()` 滚到视野中央；`role="listbox"` 配
   `aria-activedescendant`。**首屏仍不选中任何书**，交互后才出现标记。
   循环模式下选中不强行居中：书已可见就不动（避免「点了之后整排滑一下」），
@@ -146,12 +146,11 @@
 - **hover lift 增强**：保留 V5 的 `translateY(-20%)` 几何契约（不缩放、不改宽高、
   `focus-visible` 仍只描边不抬书），只叠加 `--app-accent-line` 荧光描边、
   `--app-accent` 顶部高光、加权投影与书脊 `brightness(1.06)` 提亮。
-  相邻书用 `:has()` 递减抬起形成波浪（见下一条交互段），波浪书不带荧光描边。
+  **只抬指针下的那一本，相邻书保持原位**：不再用 `:has()` 做递减波浪
+  （一排书同时位移会盖住当前书，2026-11-28 按需求移除）。
 - 交互：**抬起只交给 CSS `:hover` / `:active`**，被指到的那本 `translateY(-20%)`，
-  指针丢失立即归位；`:focus-visible` 只描边、**不抬书**（否则键盘焦点书会与鼠标悬停那本
-  同时抬起）。**波浪联动**：用 `:has()` 让左右相邻书按 1 / 2 / 3 级递减抬起
-  （-12% / -6% / -2.5%），形成向两侧扩散的涟漪，更远保持原位；波浪书不加荧光描边。
-  `prefers-reduced-motion` 下取消波浪，只留被指到那本的静态抬起。JS 只做两件事：
+  指针丢失立即归位；相邻书不加任何位移与描边；`:focus-visible` 只描边、**不抬书**
+  （否则键盘焦点书会与鼠标悬停那本同时抬起）。JS 只做两件事：
   点击书脊 → `emit('select', i)`；横向拖动 > 40px → `emit('step', ±1)`。
   **抬起必须作用在内层 `.spine` 上，不能加在 `.shelf-book` 按钮盒子上**：盒子一起
   translate 时，指针停在书底（抬起 48px ≫ 剩余下沿）会「抬起 → 指针落到书外 → 落下 →
@@ -192,7 +191,7 @@
   只 `emit('select')`、**不 handoff 不滚动**（`ghostPickIndex` 让 `reveal()` 跳过这一轮），
   标记 `.current` 同时打在副本上——否则从副本点选会让整排往回滑一整行。
   `tests/motion-effects.mjs` 的 G 段（须纳入全套回归）用真实鼠标坐标验证副本 hover /
-  波浪 / 点选，因为 `locator.hover()` 在循环位移中等不到 stable。
+  点选，因为 `locator.hover()` 在循环位移中等不到 stable。
   书少不溢出时保持 V5 居中陈列。
 - **自动化控制下关闭无限位移动画**：`navigator.webdriver === true`（Playwright / CDP）
   时不启用 marquee。否则书脊持续位移，Playwright 的 `hover()` / `click()` 永远
@@ -299,11 +298,23 @@
   阅读器四模式（分页 / 滚动 / 双页 / 图片型 PDF）与四套阅读主题是受保护区，不套用。
 - 代码复用优先：内容不同靠数据/props 驱动，禁止因内容差异复制组件。
 - 版本号以根 `package.json` 为单一数据源：当前 `1.1.0`（首个稳定版）。
-  `client/vite.config.js` 用 `define` 注入 `__APP_VERSION__` / `__APP_STAGE__` 供侧栏徽标显示；
-  发版时同步 `client/package.json`、`server/package.json`、三个 `package-lock.json`
-  （顶层与 `packages[""]` 各一处）、`Dockerfile` 与 `docker-compose.yml` 注释里的镜像标签示例、
-  `client/vite.config.js` 注释、本行版本、`README.md` 徽标，并打 `v<version>` 附注标签。
-  改完用 `grep -rn "<旧版本>" --exclude-dir=node_modules --exclude-dir=dist .` 确认零残留。
+  `client/vite.config.js` 用 `define` 注入 `__APP_VERSION__` / `__APP_STAGE__` 供侧栏徽标显示。
+- **用户说「打版」时按这个流程走，不能只改版本号**：
+  1. 先跑回归（至少 `home` / `shelf-lift` / `motion-effects` / `site-brand` / `nav` / `popover`），
+     再对照 `git log` 与工作区 diff，按 `CHANGELOG.md` 顶部「打版规则」判定版本位——
+     破坏性变更 → MAJOR，新增功能 / 界面重构 / 默认行为变化 → MINOR，修缺陷 / 样式文案 / 内部重构 → PATCH。
+     横跨多档取最高档；纯文档、测试、依赖整理不单独占版本号。
+  2. 把 `CHANGELOG.md` 的 `## [未发布]` 改名为 `## [x.y.z] - YYYY-MM-DD`，条目按实际改动写清
+     「改了什么、对使用者意味着什么」；再在顶部补一个空的 `## [未发布]`。
+  3. 同步 `client/package.json`、`server/package.json`、三个 `package-lock.json`
+     （顶层与 `packages[""]` 各一处）、`Dockerfile` 与 `docker-compose.yml` 注释里的镜像标签示例、
+     `client/vite.config.js` 注释、本行版本、`README.md` 徽标。
+     改完用 `grep -rn "<旧版本>" --exclude-dir=node_modules --exclude-dir=dist .` 确认零残留。
+  4. `npm run build` 后打 `v<version>` 附注标签，tag 必须落在打版提交本身，
+     不要落在相邻的功能提交上（`v1.1.0-beta.4` 曾错位一格，别重演）。
+- **打版提交的 message 写实际内容，禁止只写「打版 x.y.z」**：
+  标题形如 `chore(release): 1.2.0 —— 站点标识可配置、书架交互收敛`（破折号后一句话概括本版），
+  正文列 3–5 条关键变更，口径与 `CHANGELOG.md` 同一条目一致。
 - **部署形态固定为单体单进程**：`client/dist` 由 3001 后端托管，线上只开一个端口；
   数据全在 `server/data`（SQLite + uploads + cache），Docker / 反代必须把它挂成持久卷。
   部署文件：根 `Dockerfile`、`docker-compose.yml`、`deploy/nginx.conf`（`client_max_body_size 320m`、
