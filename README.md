@@ -2,7 +2,7 @@
 
 > 本地优先的多格式电子书阅读器：拖进文件就是一本能读的书。
 
-![version](https://img.shields.io/badge/version-1.1.0--beta.5-53ff18?style=flat-square)
+![version](https://img.shields.io/badge/version-1.1.0-53ff18?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-black?style=flat-square)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2020-2f9c09?style=flat-square)
 ![vue](https://img.shields.io/badge/vue-3.5-42b883?style=flat-square)
@@ -206,6 +206,14 @@ node tests/e2e.mjs
 
 `tests/make-samples.mjs` 可在无外部素材时重建 DOCX / EPUB / Markdown 样本。
 
+需要真实 PDF 的四个脚本（`reading-v2` / `reading-scroll` / `pdf-kind` / `import-quality`）
+用 `READER_SAMPLE_DIR` 指向自备样本目录（文件名见各脚本顶部）；未设置或文件缺失时
+输出 `SKIP` 并退出 0，不会在别人的机器上报「伪失败」：
+
+```bash
+export READER_SAMPLE_DIR="$HOME/Downloads/reader-samples"
+```
+
 ## 设计文档
 
 | 文档 | 内容 |
@@ -220,7 +228,7 @@ node tests/e2e.mjs
 
 ## 已知限制
 
-- Beta 阶段，接口与数据表仍可能调整。
+- 单机单用户定位下，接口与数据表以「够用且稳定」为准，升级前先备份 `server/data`。
 - 单机单用户：没有账号体系与云同步，数据只在本机 SQLite。
 - 判重只认内容哈希——同一本书的不同版本（内容不同）会并存，这符合预期。
 - EPUB / DOCX 重排会丢弃原版式（页眉页脚、文本框、浮动图片）；

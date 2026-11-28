@@ -7,7 +7,7 @@ services:
   reader:
     build:
       context: .
-    # 想按版本回滚就自己打标签：docker build -t reader:1.1.0-beta.5 .
+    # 想按版本回滚就自己打标签：docker build -t reader:1.1.0 .
     image: reader:latest
     container_name: reader
     restart: unless-stopped

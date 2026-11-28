@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # reader · 生产镜像：前端静态构建 + 后端 API + SQLite，单容器单端口。
-# 构建：docker build -t reader:1.1.0-beta.5 .
-# 运行：docker run -d -p 3001:3001 -v reader-data:/data reader:1.1.0-beta.5
+# 构建：docker build -t reader:1.1.0 .
+# 运行：docker run -d -p 3001:3001 -v reader-data:/data reader:1.1.0
 
 ARG NODE_VERSION=22
 

@@ -127,6 +127,10 @@
   `executablePath`（曾硬编码 15 处本机 Edge 路径，别人机器直接跑不起来）。
   该模块按 `READER_BROWSER` → 各平台 Chrome / Edge 常见路径 → Playwright `channel`
   的顺序探测；新脚本一律 `import { launch } from './_browser.mjs'` 后 `await launch()`。
+- **真实 PDF 样本不进仓库**：`reading-v2` / `reading-scroll` / `pdf-kind` / `import-quality`
+  用 `tests/_samples.mjs` 的 `samplePdf(name)` 取样本，目录由 `READER_SAMPLE_DIR` 指定；
+  未设置或文件缺失时脚本打印 `SKIP` 并退出 0。**禁止**再写死 `D:/…` 这类本机绝对路径
+  （曾导致换机器后这几个脚本直接报错，而非跳过）。
 - `tests/layout.mjs` / `tests/toc.mjs` 是**只读结构诊断脚本**（默认打生产 3001，
   可用 `READER_TEST_API` 指向隔离环境）。断言不得写死特定书名、特定 `rendition` 或
   固定章节数上界：PDF 一律 `fixed`、一源页一节可达数百节，目录分「文本章节 / 页面缩略图」
@@ -281,7 +285,7 @@
   `--app-*` 令牌（`client/src/styles/tokens.css`），荧光绿仅作编号/状态/激活标记；
   阅读器四模式（分页 / 滚动 / 双页 / 图片型 PDF）与四套阅读主题是受保护区，不套用。
 - 代码复用优先：内容不同靠数据/props 驱动，禁止因内容差异复制组件。
-- 版本号以根 `package.json` 为单一数据源：当前 `1.1.0-beta.5`（Beta 阶段）。
+- 版本号以根 `package.json` 为单一数据源：当前 `1.1.0`（首个稳定版）。
   `client/vite.config.js` 用 `define` 注入 `__APP_VERSION__` / `__APP_STAGE__` 供侧栏徽标显示；
   发版时同步 `client/package.json`、`server/package.json`、三个 `package-lock.json`
   （顶层与 `packages[""]` 各一处）、`Dockerfile` 与 `docker-compose.yml` 注释里的镜像标签示例、
