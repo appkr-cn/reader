@@ -127,7 +127,20 @@ async function main() {
   const liftTy = m ? p[5] : 0;
   check('悬停该书垂直向上 20%', Math.abs(liftTy + 0.2 * hover.heights[0]) <= 1.5,
     `ty=${liftTy} 20%*h=${(0.2 * hover.heights[0]).toFixed(1)}`);
-  check('其余书保持原位', hover.transforms.slice(1).every(t => t === 'none'), hover.transforms.join(' | '));
+  check('悬停形成波浪：相邻递减抬起，远处不动', (() => {
+    const ty = (t) => {
+      if (!t) return 0;
+      const mm = t.match(/matrix\(([^)]+)\)/);
+      return mm ? Number(mm[1].split(',')[5]) : 0;
+    };
+    const n = hover.transforms.length;
+    const pct = (i) => Math.round((ty(hover.transforms[i]) / hover.heights[i]) * 1000) / 10;
+    return Math.abs(pct(0) + 20) <= 1
+      && (n < 2 || Math.abs(pct(1) + 12) <= 1)
+      && (n < 3 || Math.abs(pct(2) + 6) <= 1)
+      && (n < 4 || Math.abs(pct(3) + 2.5) <= 1)
+      && hover.transforms.slice(4).every(t => t === 'none');
+  })(), hover.transforms.join(' | '));
   check('悬停不改变书宽高',
     Math.max(...hover.widths) - Math.min(...hover.widths) < 2
       && Math.max(...hover.heights) - Math.min(...hover.heights) < 2);

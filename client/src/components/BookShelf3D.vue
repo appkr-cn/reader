@@ -27,37 +27,42 @@ const rowRef = ref(null);
 const trackRef = ref(null);
 
 /* ------------------------------------------------------------ marquee 循环
-   陈列态（未选中任何书）+ 书多溢出 + 指针不在书架上 + 非 reduced-motion 时，
-   整排书脊像跑马灯一样无缝循环；一旦 hover / focus / 点击选中就暂停并回退到
-   V5 的静态横排（scrollToIndex 联动照常工作）。
-   ghost 行是纯视觉副本：独立 class、aria-hidden、inert、pointer-events:none，
-   不参与 .shelf-book 计数、不进 a11y 树、不可点。 */
+   用 requestAnimationFrame 逐帧改 .shelf-track 的 translateX（亚像素平滑），
+   不用 CSS animation。原因很实际：CSS animation 一旦被移除，位移会立刻归零 ——
+   指针刚碰到书、或点击选中时，整排书会横向「跳」一下，就是用户说的抖动。
+
+   现在把「结构」和「运行」拆开：
+   · marqueeOn   = 书多溢出 + 非减少动效 + 非自动化 → 决定 ghost 是否挂载
+   · 交互（hover / focus / 选中）只暂停累加，位移原地冻结，指针下的书一动不动；
+     恢复时从同一个位置继续，视觉完全连续。
+   ghost 行是纯视觉副本：aria-hidden、inert、pointer-events:none，独立 class
+   .shelf-ghost，不参与 .shelf-book 计数、不进 a11y 树、不可点。 */
 const reducedMotion = ref(false);
 const overflowing = ref(false);
 const hovering = ref(false);
 const focusWithin = ref(false);
-/* 陈列态（未选中）+ 书多溢出 + 指针/焦点都不在书架上 + 非 reduced-motion
-   才循环。任意交互立即移除 is-marquee，track 的 transform 随之归零，
-   V5 的静态几何、首尾可达、当前书 scrollToIndex 联动全部照常生效。
 
-   navigator.webdriver：浏览器被自动化（Playwright / CDP）控制时关闭这段
-   纯装饰性的无限位移动画。否则书脊永远在动，Playwright 的 hover / click
-   等不到元素 stable，回归脚本与任何基于 CDP 的可用性检查都会被卡住。
-   真实浏览器该值为 false，用户看到的循环不受影响；减少动效偏好同样关闭。 */
+/* navigator.webdriver：浏览器被自动化（Playwright / CDP）控制时关闭循环。
+   否则书脊永远在动，Playwright 的 hover / click 等不到元素 stable，
+   回归脚本会直接超时。真实浏览器该值为 false，循环不受影响。 */
 const automation = typeof navigator !== 'undefined' && navigator.webdriver === true;
-const marquee = computed(() =>
-  overflowing.value && !reducedMotion.value && !automation && props.activeIndex == null
-  && !hovering.value && !focusWithin.value
-);
-const marqueeDur = computed(() => Math.max(24, props.books.length * 2.4));
+const marqueeOn = computed(() => overflowing.value && !reducedMotion.value && !automation);
+const marqueePaused = computed(() => hovering.value || focusWithin.value || props.activeIndex != null);
+const loopRunning = ref(false);
+
+let offset = 0;        // 已横向位移的像素（> 0 时 transform 为 -offset）
+let rowWidth = 0;      // 单行宽度（含尾部接缝间距）
+let speed = 0;         // px / s
+let rafId = 0;
+let lastTs = 0;
+
 let motionQuery = null;
 let resizeObs = null;
 
-function onShelfEnter() { hovering.value = true; }
-function onShelfLeave() { hovering.value = false; }
-function onShelfFocusIn() { focusWithin.value = true; }
-function onShelfFocusOut(e) {
-  if (!e.currentTarget.contains(e.relatedTarget)) focusWithin.value = false;
+function applyOffset() {
+  const track = trackRef.value;
+  if (!track) return;
+  track.style.transform = offset > 0.05 ? `translate3d(${-offset.toFixed(2)}px, 0, 0)` : '';
 }
 
 function measureOverflow() {
@@ -65,12 +70,75 @@ function measureOverflow() {
   const row = rowRef.value;
   if (!vp || !row) return;
   overflowing.value = row.scrollWidth > vp.clientWidth + 2;
+  rowWidth = row.scrollWidth;
+  // 一整行在 Math.max(24, 本数 × 2.4) 秒内跑完，书越多越慢，保持类似步速
+  const cycle = Math.max(24, props.books.length * 2.4);
+  speed = rowWidth > 0 ? rowWidth / cycle : 0;
+  if (rowWidth > 0) offset %= rowWidth;
+  applyOffset();
+}
+
+/* 位移全在 track 的 transform 上（亚像素、不触发重排）。
+   推进到一整行宽时取模归零 —— 第二行（ghost）正好接上，视觉无缝。 */
+function tick(ts) {
+  rafId = 0;
+  if (!marqueeOn.value || marqueePaused.value) { loopRunning.value = false; return; }
+  if (!lastTs) lastTs = ts;
+  const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
+  lastTs = ts;
+  offset += speed * dt;
+  if (rowWidth > 0 && offset >= rowWidth) offset %= rowWidth;
+  applyOffset();
+  rafId = requestAnimationFrame(tick);
+}
+
+function startLoop() {
+  if (rafId || !marqueeOn.value) return;
+  const vp = viewportRef.value;
+  const track = trackRef.value;
+  // 从「选中静止态」恢复：把 scrollLeft 承担的位移无感交回 transform
+  // （两者都是向左平移同样像素，视觉完全一致），之后逐帧推进 transform。
+  if (vp && vp.scrollLeft > 0) {
+    offset = vp.scrollLeft;
+    vp.scrollLeft = 0;
+  }
+  if (track) track.style.transition = 'none';
+  applyOffset();
+  lastTs = 0;
+  loopRunning.value = true;
+  rafId = requestAnimationFrame(tick);
+}
+
+function stopLoop() {
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = 0;
+  lastTs = 0;
+  loopRunning.value = false;
+}
+
+function onShelfEnter() { hovering.value = true; }
+function onShelfLeave() { hovering.value = false; }
+function onShelfFocusIn() { focusWithin.value = true; }
+function onShelfFocusOut(e) {
+  if (!e.currentTarget.contains(e.relatedTarget)) focusWithin.value = false;
 }
 function onMotionChange(e) { reducedMotion.value = e.matches; }
 
-/* 书多时横排会溢出，视口可横向滚动。当前书变化（箭头 / 键盘 / 点击 / 拖动）
-   时把它滚到视野中央，保证「下方信息区」和「书架上那本」始终对得上。
-   陈列态（activeIndex = null）不主动滚动，保持从第一本起自然排布。 */
+/* 结构条件变化：关掉循环就把位移归零（书少 / 减少动效时不该停在半路）；
+   条件满足且没被交互暂停时才起帧。 */
+watch([marqueeOn, marqueePaused], () => {
+  if (!marqueeOn.value) {
+    stopLoop();
+    offset = 0;
+    const track = trackRef.value;
+    if (track) { track.style.transition = 'none'; track.style.transform = ''; }
+    return;
+  }
+  if (marqueePaused.value) stopLoop();
+  else startLoop();
+});
+
+/* 书少或自动化控制时没有循环位移，走 V5 的 scrollToIndex 把当前书滚到中央。 */
 function scrollToIndex(i, smooth = true) {
   const vp = viewportRef.value;
   const row = rowRef.value;
@@ -83,11 +151,50 @@ function scrollToIndex(i, smooth = true) {
   vp.scrollTo({ left: vp.scrollLeft + delta, behavior: smooth ? 'smooth' : 'auto' });
 }
 
+/* 选中时把位移控制权从 transform 交给 scrollLeft。
+   transform 只能往左推（offset ≥ 0），索引靠前的书会被推到视口左侧永久够不着；
+   而 scrollLeft 覆盖整个可滚范围，任意书都能带进来。
+   交接是把 transform 归零、scrollLeft 设为同样的像素数 —— 两者都是向左平移，
+   视觉完全一致，用户看到的是「停住」，不是「跳一下」。
+   静止态不需要亚像素推进，所以 scrollLeft 取整也无所谓。 */
+function handoffToScroll() {
+  const vp = viewportRef.value;
+  const track = trackRef.value;
+  if (!vp || !track) return;
+  track.style.transition = 'none';
+  track.style.transform = '';
+  const max = Math.max(0, vp.scrollWidth - vp.clientWidth);
+  vp.scrollLeft = Math.min(offset, max);
+}
+
+function isFullyVisible(i) {
+  const vp = viewportRef.value;
+  const row = rowRef.value;
+  if (!vp || !row) return true;
+  const el = row.children[i];
+  if (!el) return true;
+  const er = el.getBoundingClientRect();
+  const vr = vp.getBoundingClientRect();
+  return er.left >= vr.left + 8 && er.right <= vr.right - 8;
+}
+
+/* 点击场景：书就在指针下，一定看得见 —— 这时什么都不做，位移为零，自然不抖。
+   只有用箭头 / 方向键切到视口外的书，才用 V5 的 scrollToIndex 平滑带进来。 */
+function reveal(i) {
+  if (!marqueeOn.value) { scrollToIndex(i); return; }
+  handoffToScroll();
+  if (!isFullyVisible(i)) scrollToIndex(i);
+}
+
 watch(() => props.activeIndex, (i) => {
-  if (i != null) nextTick(() => scrollToIndex(i));
+  if (i == null) return;
+  nextTick(() => reveal(i));
 });
 watch(() => props.books.length, () => {
-  nextTick(() => { measureOverflow(); scrollToIndex(props.activeIndex, false); });
+  nextTick(() => {
+    measureOverflow();
+    if (!marqueeOn.value) scrollToIndex(props.activeIndex, false);
+  });
 });
 onMounted(() => {
   // 陈列态从第一本起显示，避免浏览器恢复上次的横向滚动位置
@@ -95,7 +202,10 @@ onMounted(() => {
   motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   reducedMotion.value = motionQuery.matches;
   motionQuery.addEventListener?.('change', onMotionChange);
-  nextTick(measureOverflow);
+  nextTick(() => {
+    measureOverflow();
+    if (marqueeOn.value && !marqueePaused.value) startLoop();
+  });
   if (typeof ResizeObserver !== 'undefined') {
     resizeObs = new ResizeObserver(() => measureOverflow());
     if (viewportRef.value) resizeObs.observe(viewportRef.value);
@@ -104,15 +214,22 @@ onMounted(() => {
   window.addEventListener('resize', measureOverflow);
 });
 onBeforeUnmount(() => {
+  stopLoop();
   motionQuery?.removeEventListener?.('change', onMotionChange);
   resizeObs?.disconnect();
   window.removeEventListener('resize', measureOverflow);
 });
 
 /* ------------------------------------------------------------ 交互
-   书脊只负责陈列：鼠标的「向上抬起」交给 CSS :hover / :active，指针离开即归位。
-   JS 只处理两件事：点击把下方信息区切到这本（select）、横向拖动超过阈值翻一本
-   （step）；拖动结束吞掉误触发的 click。键盘焦点只做描边，不再抬起书。 */
+   书脊只负责陈列：鼠标的「向上抬起」交给 CSS :hover / :active（相邻书形成波浪），
+   指针离开即归位。JS 只处理两件事：点击把下方信息区切到这本（select）、
+   横向拖动超过阈值翻一本（step）。
+
+   响应速度的两处修正：
+   1. pick 幂等 —— 再次点击已经选中的那本直接返回，不重算居中、不重放过渡，
+      否则第二次点同一本会触发一次多余的 300ms 位移，看起来就是「抖」。
+   2. 吞点击只发生在真的翻页时（|dx| > 40）。旧版只要水平位移 > 8px 就吞掉 click，
+      手一抖点了没反应，被当成「响应慢」。 */
 let downX = 0;
 let downY = 0;
 let pointerId = null;
@@ -121,6 +238,7 @@ let swallowClick = false;
 
 function pick(i) {
   if (swallowClick) return;
+  if (props.activeIndex === i) return;
   emit('select', i);
 }
 function onPointerDown(e) {
@@ -134,18 +252,22 @@ function onPointerMove(e) {
   if (pointerId == null || e.pointerId !== pointerId || dragging) return;
   const dx = e.clientX - downX;
   const dy = e.clientY - downY;
-  if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) dragging = true;
+  // 阈值 12px 且明显偏横向才算拖动，避免轻微抖动把点击吃掉
+  if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.4) dragging = true;
 }
 function onPointerUp(e) {
   if (pointerId == null) return;
   const dx = e.clientX - downX;
   pointerId = null;
   if (dragging) {
-    swallowClick = true;
-    setTimeout(() => { swallowClick = false; }, 160);
-    if (Math.abs(dx) > 40) emit('step', dx > 0 ? -1 : 1);
+    dragging = false;
+    // 只有真的翻页才吞掉随后的 click；不足 40px 的位移不改变任何状态
+    if (Math.abs(dx) > 40) {
+      swallowClick = true;
+      setTimeout(() => { swallowClick = false; }, 180);
+      emit('step', dx > 0 ? -1 : 1);
+    }
   }
-  dragging = false;
 }
 function onPointerCancel() {
   pointerId = null;
@@ -175,10 +297,10 @@ function onPointerCancel() {
          两端渐隐 + 细滚动条提示还有书，不再把首尾硬裁掉 -->
     <div ref="viewportRef" class="shelf-viewport">
       <div
-        ref="trackRef"
         class="shelf-track"
-        :class="{ 'is-marquee': marquee }"
-        :style="marquee ? { '--marquee-dur': `${marqueeDur}s` } : null"
+        ref="trackRef"
+        :class="{ 'is-marquee': marqueeOn }"
+        :data-looping="loopRunning ? 'true' : 'false'"
       >
         <div ref="rowRef" class="shelf-row">
           <button
@@ -201,9 +323,10 @@ function onPointerCancel() {
           </button>
         </div>
 
-        <!-- 纯视觉副本：让 translateX(-50%) 无缝接回第一本。独立 class 不进
-             .shelf-book 计数，aria-hidden + inert + pointer-events:none 不进 a11y 树。 -->
-        <div v-if="marquee" class="shelf-row shelf-row--ghost" aria-hidden="true" inert>
+        <!-- 纯视觉副本：循环滚到一行宽时由它接缝，保证画面不出现空白。
+             独立 class 不进 .shelf-book 计数，aria-hidden + inert + pointer-events:none
+             不进 a11y 树。 -->
+        <div v-if="marqueeOn" class="shelf-row shelf-row--ghost" aria-hidden="true" inert>
           <span
             v-for="(book, i) in books"
             :key="`ghost-${book.id}`"
@@ -250,7 +373,9 @@ function onPointerCancel() {
 }
 
 /* 滚动视口覆盖整个舞台（含内边距区），书底靠 padding 统一留白，不再有架面横条。
-   overflow-y 显式 hidden，避免一个轴 auto 时另一轴被隐式改成 auto 出现纵向滚动条。 */
+   overflow-y 显式 hidden，避免一个轴 auto 时另一轴被隐式改成 auto 出现纵向滚动条。
+   滚动条本身按需求彻底隐藏（视觉上不再有一条横条）：滚动能力保留，
+   鼠标拖动 / 触控板横滑 / 方向键仍然可用，书多时的提示交给两端渐隐。 */
 .shelf-viewport {
   position: absolute;
   inset: 0;
@@ -260,13 +385,11 @@ function onPointerCancel() {
   overflow-x: auto;
   overflow-y: hidden;
   touch-action: pan-y;
-  scrollbar-width: thin;
-  scrollbar-color: var(--app-line-strong) transparent;
+  scrollbar-width: none;              /* Firefox */
+  -ms-overflow-style: none;           /* 旧 Edge / IE */
   mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
 }
-.shelf-viewport::-webkit-scrollbar { height: 5px; }
-.shelf-viewport::-webkit-scrollbar-track { background: transparent; }
-.shelf-viewport::-webkit-scrollbar-thumb { background: var(--app-line-strong); border-radius: 3px; }
+.shelf-viewport::-webkit-scrollbar { width: 0; height: 0; display: none; }
 
 .shelf-row {
   position: relative;
@@ -281,9 +404,11 @@ function onPointerCancel() {
 }
 
 /* ---------------------------------------------------------------- marquee
-   两份等宽的行首尾相接，translateX(-50%) 正好平移一整行 → 无缝循环。
-   每行末尾补一个 --shelf-gap，保证接缝处的间距与行内一致。动画只挂在
-   track 上，书本自身的 transform 仍是 V5 的「hover 抬起 20%」，互不干扰。 */
+   两份等宽的行首尾相接：JS 每帧把视口 scrollLeft 往前推（0 → 单行宽），
+   推到一行宽时取模回到 0 → 第二行（ghost）正好接上，视觉无缝。
+   用滚动位置而不是 transform，是为了让「暂停」和「选中居中」共用同一套坐标：
+   hover 停下时书原地不动，点击选中直接走 V5 的 scrollToIndex。
+   每行末尾补一个 --shelf-gap，保证接缝处的间距与行内一致。 */
 .shelf-track {
   display: flex;
   align-items: flex-end;
@@ -292,19 +417,11 @@ function onPointerCancel() {
   min-width: 100%;
   gap: 0;
 }
-.shelf-track.is-marquee {
-  animation: shelf-marquee var(--marquee-dur, 48s) linear infinite;
-  will-change: transform;
-}
 .shelf-track.is-marquee .shelf-row {
   min-width: 0;
   margin: 0;
   justify-content: flex-start;
   padding-right: var(--shelf-gap);
-}
-@keyframes shelf-marquee {
-  from { transform: translateX(0); }
-  to   { transform: translateX(-50%); }
 }
 .shelf-row--ghost { pointer-events: none; }
 
@@ -348,6 +465,20 @@ function onPointerCancel() {
   filter: brightness(1.06);
 }
 .shelf-book:hover .spine-no { color: var(--app-accent-strong); opacity: 1; }
+
+/* ---------------------------------------------------------------- hover 波浪
+   指针滑过书脊时不只是被指到的那本抬起：左右相邻按 1 / 2 / 3 级递减跟着抬
+   （20% → 12% → 6% → 2.5%），形成一次向两侧扩散的涟漪，再远保持原位；
+   指针移开全部归位。纯 CSS :has() 实现，零 JS 开销，也天然避开了
+   「循环位移」与「书本抬起」两套 transform 互相覆盖。
+   只有被直接悬停的那本带荧光描边，波浪书只做轻微位移，不抢焦点。 */
+.shelf-book:has(+ .shelf-book:hover) { transform: translateY(-12%); }
+.shelf-book:has(+ .shelf-book + .shelf-book:hover) { transform: translateY(-6%); }
+.shelf-book:has(+ .shelf-book + .shelf-book + .shelf-book:hover) { transform: translateY(-2.5%); }
+.shelf-book:hover + .shelf-book { transform: translateY(-12%); }
+.shelf-book:hover + .shelf-book + .shelf-book { transform: translateY(-6%); }
+.shelf-book:hover + .shelf-book + .shelf-book + .shelf-book { transform: translateY(-2.5%); }
+
 .shelf-book:focus-visible { outline: none; }
 .shelf-book:focus-visible .spine { outline: 2px solid var(--app-accent-strong); outline-offset: -2px; }
 
@@ -472,5 +603,12 @@ function onPointerCancel() {
 }
 @media (prefers-reduced-motion: reduce) {
   .shelf-book { transition: none; }
+  /* 减少动效：取消波浪联动，只保留被指到的那本静态抬起，避免一排书同时位移 */
+  .shelf-book:has(+ .shelf-book:hover),
+  .shelf-book:has(+ .shelf-book + .shelf-book:hover),
+  .shelf-book:has(+ .shelf-book + .shelf-book + .shelf-book:hover),
+  .shelf-book:hover + .shelf-book,
+  .shelf-book:hover + .shelf-book + .shelf-book,
+  .shelf-book:hover + .shelf-book + .shelf-book + .shelf-book { transform: none; }
 }
 </style>

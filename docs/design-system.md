@@ -345,25 +345,27 @@
 | 悬停、颜色变化 | 160–200ms `ease` |
 | 卡片抬起、按钮位移 | 220ms `--app-ease` |
 | 首页区块入场 | 550ms `--app-ease-out`，逐块延迟 60–80ms |
-| 横排书脊 hover 抬起 | 240ms `--app-ease-out`，只对该书 `translateY(-20%)`；指针移开立即归位，不改宽高 |
+| 横排书脊 hover 抬起 | 240ms `--app-ease-out`，被指到的那本 `translateY(-20%)`；指针移开立即归位，不改宽高 |
+| 书脊 hover 波浪 | 相邻 1/2/3 级递减 `-12% / -6% / -2.5%`，同一 240ms 曲线，纯 `:has()` 驱动 |
 | 开卷按钮 border-beam | 3.6s linear infinite，1.5px 内缘光弧循环，见 6.2 |
-| 书架 marquee 循环 | `max(24s, 本数 × 2.4s)` linear infinite，仅书多溢出且陈列态时，见 6.3 / 07 |
-| 当前书切换滚动 | `scrollTo()` smooth 把 `.shelf-viewport` 滚到当前书居中；只在 `activeIndex` 变化时触发 |
+| 书架 marquee 循环 | 帧驱动（`requestAnimationFrame`），一整行在 `max(24s, 本数 × 2.4s)` 内跑完；仅书多溢出且陈列态时，见 6.3 / 07 |
+| 当前书切换滚动 | 书已可见不动；切到视口外才 `scrollTo()` smooth 滚入；只在 `activeIndex` 变化时触发 |
 | 弹层 | 280ms `--app-ease-out` |
 | 翻页（阅读器） | 分页算法不改；只重置滚动位置回页首，见 08.2 |
 
 - 只动 `transform / opacity / color / border-color`，不动宽高引发重排。
 - 尊重 `prefers-reduced-motion`，关闭入场与位移动画。
-- 无限位移动画（marquee）只在陈列态运行，任何交互立即暂停；自动化控制下关闭，见 6.3。
+- 无限位移（marquee）只在陈列态运行，任何交互立即**原地暂停**（不归零）；自动化控制下关闭，见 6.3。
 
 ### 6.1 招牌效果清单
 
 1. **底纹网格**：56px 网格 + 顶部径向淡出，只铺首页与空态。
 2. **编号方块**：荧光绿 24×24，压在区块头左侧。
 3. **点状引导线**：`radial-gradient` 1px 点，连成虚线。
-4. **横排书脊书架**：等宽等高、底边齐平（书单下方不画架面横条），间距由 14px 缩小 80% 至 3px；书多时整排
-   可横向滚动、两端渐隐，首尾都能看到；指针悬停只把该书向上抬起 20%，移开归位，
-   交互后当前书浮出荧光标记。不叠压、不做透视层次、首屏不选中任何书。
+4. **横排书脊书架**：等宽等高、底边齐平（书单下方不画架面横条、不显示滚动条），间距由 14px 缩小 80% 至 3px；书多时整排
+   无缝循环流动、两端渐隐，首尾都能看到；指针悬停时被指到的那本抬起 20%，左右相邻按
+   12% / 6% / 2.5% 递减跟随，形成一次波浪，移开全部归位；交互后当前书浮出荧光标记。
+   不叠压、不做透视层次、首屏不选中任何书。
 5. **扫描线**：首页顶部 1px 横向高亮线，透明度 0.06，静态不做循环闪烁。
 6. **切角按钮**：`clip-path` 右上 10px 切角，替代圆角。
 7. **书封编号**：`NO.001` 等宽小字，随轮播同步。
@@ -389,25 +391,33 @@
 
 ### 6.3 书架 marquee（陈列态循环）
 
-`.shelf-viewport` 内新增 `.shelf-track`，装两份等宽行：真实 `.shelf-row` +
-纯视觉 `.shelf-row--ghost`，行尾各补一个 `--shelf-gap` 让接缝间距一致；
-`@keyframes shelf-marquee` 用 `translateX(-50%)` 正好平移一整行，无缝接回第一本。
-动画只挂在 track 上，书本自身的 `translateY(-20%)` hover 抬起互不干扰。
+`.shelf-viewport` 内是 `.shelf-track`，装两份等宽行：真实 `.shelf-row` +
+纯视觉 `.shelf-row--ghost`，行尾各补一个 `--shelf-gap` 让接缝间距一致。
+循环用 `requestAnimationFrame` 逐帧写 track 的 `translate3d(-offset, 0, 0)`，
+offset 推进到一整行宽时取模归零 —— 第二行正好接上，视觉无缝。
 
+**为什么不用 CSS animation**：animation 一旦被移除，transform 会立刻归零。
+指针刚碰到书、或点击选中时，整排会横向「跳」一下 —— 这正是用户反馈的抖动。
+帧驱动可以做到「停止累加 = 原地冻结」，暂停与恢复都在同一位置，零跳变。
+
+- 条件拆两层：`marqueeOn`（溢出 + 非减少动效 + 非 `navigator.webdriver`，
+  决定 ghost 是否挂载）与 `marqueePaused`（hover / focus / 选中当前书，只停止累加）。
+  暂停时 ghost **不卸载**，避免 track 宽度突变引起二次跳动。
+- 选中时 `handoffToScroll()` 把位移交给 `scrollLeft`（transform 归零 + scrollLeft 同值，
+  视觉零位移）：transform 只能单向向左，索引靠前的书会被推出视口永远够不着；
+  交接后 `scrollToIndex()` 覆盖整个可滚范围，任意书都能带进来。
+  点击时书本就在指针下 → 已可见 → 不滚动、零位移；只有箭头 / 方向键切到视口外才滚。
 - ghost 用独立 `.shelf-ghost` class，**不进 `.shelf-book` 计数**；
   `aria-hidden="true"` + `inert` + `pointer-events:none`，不进 a11y 树、不可点。
   书脊材质选择器（`.stone .spine` / `.ink .spine`）必须写成
   `:is(.shelf-book, .shelf-ghost).xxx .spine`，否则循环接缝会露出底色色差。
-- 启用条件缺一不可：`overflowing && !reducedMotion && !navigator.webdriver
-  && activeIndex == null && !hovering && !focusWithin`。任意 hover / focus /
-  点击选中当前书立即移除 `.is-marquee`，transform 归零，回退到 V5 静态几何、
-  首尾可达与 `scrollToIndex()` 联动。
 - 溢出由 `ResizeObserver` + `window.resize` 实测 `row.scrollWidth > vp.clientWidth + 2`；
   减少动效由 `matchMedia('(prefers-reduced-motion: reduce)')` 监听。
-  循环时长 `max(24s, 本数 × 2.4s)`，书越多越慢。书少不溢出时保持 V5 居中陈列。
-- `navigator.webdriver === true`（Playwright / CDP）时关闭这段装饰性无限动画：
+  一整行的时长 `max(24s, 本数 × 2.4s)`，书越多越慢。书少不溢出时保持 V5 居中陈列。
+- `navigator.webdriver === true`（Playwright / CDP）时关闭这段装饰性无限位移：
   否则书脊持续位移，自动化 `hover()` / `click()` 等不到元素 stable，回归会卡死。
-  真实浏览器该值为 `false`，用户看到的循环不受影响。专项回归 `tests/motion-effects.mjs`。
+  真实浏览器该值为 `false`，用户看到的循环不受影响。
+  当前是否在推进看 `.shelf-track[data-looping]`；专项回归 `tests/motion-effects.mjs`。
 
 ---
 
@@ -442,19 +452,19 @@
 ```
 
 「发现」为**横排书脊书架（V5，取代 V4 定宽裁切 / V3 纵深叠排 / 早期手风琴）**：所有书
-等宽等高、底部对齐，间距由 14px 缩小 80% 至 3px；书多时整排可横向滚动、两端渐隐，
-首屏从第一本起完整显示，滚到末尾能看到最后一本；首屏整齐陈列、不选中任何书，
-交互后当前书出现荧光标记并自动滚到视野中央；指针悬停只把该书向上抬起 20%，移开归位：
+等宽等高、底部对齐，间距由 14px 缩小 80% 至 3px；书多时整排无缝循环流动、两端渐隐，
+任何时刻都能看到首尾；首屏整齐陈列、不选中任何书，交互后当前书出现荧光标记并被带进视野；
+指针悬停时被指到的那本抬起 20%，左右相邻按 12% / 6% / 2.5% 递减跟随形成波浪。
 
 ```
 最近更新
 
- ◄渐隐┌──┐┌──┐┌──┐┌──┐┌──┐渐隐►  等宽等高、底边齐平（不画架面横条），间距 3px
-      │脊││脊││↑ ││脊││脊│
-      │  ││  ││  ││▮ ││  │  ↑ 只抬起指针那本；▮ 当前书荧光顶条+描边
-      └──┘└──┘└┬─┘└──┘└──┘
-                │ translateY(-20%)，不放大 / 不改宽高
-      ╰────── 细滚动条：书多时横向滚动，首尾都可达 ──────╯
+ ◄渐隐┌──┐┌──┐┌──┐┌──┐┌──┐渐隐►  等宽等高、底边齐平（无架面横条、无滚动条），间距 3px
+      │脊││↑ ││↑ ││↑ ││脊│
+      │  ││  ││▮ ││  ││  │  ↑ 波浪：中间 20%，两侧递减；▮ 当前书荧光顶条+描边
+      └──┘└┬─┘└──┘└┬─┘└──┘
+           │ translateY(-20%/-12%/-6%/-2.5%)，不放大 / 不改宽高
+      ╰────────── 书多时整排无缝循环，交互即原地暂停 ──────────╯
 
 NO.001
 书名                                     [↗ 开始阅读]
@@ -466,44 +476,53 @@ NO.001
 ```
 
 排布规则：`.shelf-viewport`（`inset:0`、`overflow-x:auto` / `overflow-y:hidden`、两端
-`mask-image` 渐隐 + 5px 细滚动条）包住一行 flex `.shelf-row`（`align-items: flex-end`
-底部对齐 + `justify-content: center`）。row 用 `width: max-content` + `min-width: 100%`：
-书少时整行居中，书多时按内容撑开、**从第一本起排开并可横向滚动到最后一本**，
-不再写 `max-width` 限宽、不再硬裁（V4 曾因 1000px 定宽 + 居中溢出，18 本时左右各裁
-2–5 本，首尾完全看不见且点不到）。外层 `.shelf` 保持 `overflow: visible`，裁切只由
-`.shelf-viewport` 这个滚动容器负责，避免两层裁切叠加把首尾再次切掉。书脊宽 `--card: clamp(44px, 4.8vw, 66px)`、
-统一高 `--shelf-h: 240px`（窄屏 196px），相邻 `gap: var(--shelf-gap)` = 3px
-（窄屏 2px）——原 14px / 12px **缩小 80%**。**不再叠压**：不要负 margin、
-`--zi` / `--depth` 层次、`rotateY` 透视或逐本随机高度，也不要右侧文字名牌
-（`.lift` / `.cover-title` 已删除）。书脊竖排书名常驻、宽度锁死。
+`mask-image` 渐隐、**滚动条隐藏**）包住 `.shelf-track` / 一行 flex `.shelf-row`
+（`align-items: flex-end` 底部对齐 + `justify-content: center`）。row 用
+`width: max-content` + `min-width: 100%`：书少时整行居中，书多时按内容撑开、
+**从第一本起排开并可到达最后一本**，不再写 `max-width` 限宽、不再硬裁
+（V4 曾因 1000px 定宽 + 居中溢出，18 本时左右各裁 2–5 本，首尾完全看不见且点不到）。
+外层 `.shelf` 保持 `overflow: visible`，裁切只由 `.shelf-viewport` 这个滚动容器负责。
+滚动条按需求隐藏（`scrollbar-width:none` + `::-webkit-scrollbar{display:none}`），
+书多时的提示只靠两端渐隐；滚动能力保留（拖动 / 触控板 / 方向键）。
+书脊宽 `--card: clamp(44px, 4.8vw, 66px)`、统一高 `--shelf-h: 240px`（窄屏 196px），
+相邻 `gap: var(--shelf-gap)` = 3px（窄屏 2px）——原 14px / 12px **缩小 80%**。
+**不再叠压**：不要负 margin、`--zi` / `--depth` 层次、`rotateY` 透视或逐本随机高度，
+也不要右侧文字名牌（`.lift` / `.cover-title` 已删除）。书脊竖排书名常驻、宽度锁死。
 
 **首屏默认不选中任何书**：`activeIndex` 初始 `null`，书架上没有 `.current` /
 `.selected` / `aria-selected="true"`，信息区默认展示第一本。`HomePane` 的 `index`
 仍是信息区 / 轮播 / 开卷的唯一来源；一旦交互（点击书脊 / 箭头 / ← → / 拖动）
 就把 `activeIndex` 同步为 `index` 并传给 `BookShelf3D`。
 
-**hover 抬起**：只由 CSS `:hover` / `:active` 驱动，只对该书 `translateY(-20%)`
+**hover 抬起**：只由 CSS `:hover` / `:active` 驱动，被指到的那本 `translateY(-20%)`
 （自身高度的 20%，240ms），指针丢失立即归位；不缩放、不推进、不改宽高。
 `:focus-visible` **只描边不抬书**——键盘焦点书若也抬起，会和鼠标悬停的那本同时浮起。
 JS 只保留点击 `emit('select', i)` 与横向拖动 > 40px `emit('step', ±1)`；
-点击不进入阅读，开卷唯一入口是下方按钮。
+点击不进入阅读，开卷唯一入口是下方按钮。拖动阈值 `|dx| > 12px` 且偏横向才进入拖动态，
+只有真的 `|dx| > 40` 才吞掉 click（8px 就吞会让轻点显得「没反应」）。
 
 **hover lift 增强**：几何仍是 `translateY(-20%)`，只叠视觉层——
 `--app-accent-line` 荧光描边、`--app-accent` 顶部高光、加权投影、书脊
 `border-color` 转 `--app-accent-strong` 并 `brightness(1.06)` 提亮、编号提亮。
 荧光只做状态标记，不铺面；`focus-visible` 仍只描边不抬书。
 
+**hover 波浪**：用 `:has()` 让左右相邻书按 1 / 2 / 3 级递减抬起
+（`-12% / -6% / -2.5%`），更远保持原位，形成一次向两侧扩散的涟漪。
+纯 CSS、零 JS 开销，也天然避开「循环位移」与「书本抬起」两套 transform 互相覆盖。
+波浪书只做轻微位移、不带荧光描边；`prefers-reduced-motion` 下取消波浪。
+
 **marquee 循环**：书多溢出且处于陈列态（`activeIndex == null`）、指针 / 焦点都不在
 书架上、非 `prefers-reduced-motion`、非自动化控制时，`.shelf-track` 带着
-「真实行 + ghost 行」无缝循环（见 6.3）。指针进入书架 / 键盘聚焦 / 点击选中当前书
-任一发生即暂停并回退到上面的 V5 静态几何与联动；书少不溢出时保持居中陈列、
-不循环。
+「真实行 + ghost 行」逐帧无缝滚动（见 6.3）。指针进入书架 / 键盘聚焦 / 点击选中当前书
+任一发生即**原地暂停**（位移冻结、ghost 不卸载），恢复时从同一位置继续；
+书少不溢出时保持居中陈列、不循环。
 
 **当前书联动**：`BookShelf3D` 收 `activeIndex` prop，对应书加唯一 `.current`
 （荧光顶条 + 描边 + 编号提亮，**不抬起**）与 `aria-selected="true"`，listbox 配
-`aria-activedescendant`。`scrollToIndex()` 在 `activeIndex` 变化时用 smooth 滚动把该书
-带到视口中央，保证「下方信息区」和「书架上那本」始终对得上——切到最后几本时滚动条
-自动到底，末尾书不再被裁。当前书标记与 hover 抬起互不影响。
+`aria-activedescendant`。`scrollToIndex()` 在 `activeIndex` 变化时把该书带进视野：
+书已可见就不动（点击时书本就在指针下，因此没有任何位移），只有切到视口外才
+用 smooth 滚动进来——循环位移先经 `handoffToScroll()` 交给 `scrollLeft`，
+保证索引靠前的书也能到达。当前书标记与 hover 抬起互不影响。
 
 功能对应：
 

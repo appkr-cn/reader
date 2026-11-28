@@ -97,6 +97,8 @@ async function main() {
         clientWidth: vp.clientWidth,
         scrollLeft: Math.round(vp.scrollLeft),
         maxScroll: vp.scrollWidth - vp.clientWidth,
+        // 横向滚动条占位：按需求彻底隐藏后应为 0
+        scrollbarH: vp.offsetHeight - vp.clientHeight,
         faded: vcs.maskImage !== 'none' || vcs.webkitMaskImage !== 'none',
       } : { exists: false },
       firstVisible: rs.length ? rs[0].left >= sr.left - 1 : false,
@@ -136,6 +138,8 @@ async function main() {
   check('A7 底部对齐',
     Math.max(...a.bottoms) - Math.min(...a.bottoms) < 2, a.bottoms.join(','));
   check('A8 书架视图内不再有架面横条', a.floorCount === 0, String(a.floorCount));
+  check('A8b 横向滚动条已隐藏（不再有书单下的横条）',
+    a.viewport.exists && a.viewport.scrollbarH === 0, String(a.viewport.scrollbarH));
   check('A9 间距缩小 80% 至约 3px 且均匀',
     a.gaps.length > 0 && a.gaps.every(g => g >= 2 && g <= 4) && new Set(a.gaps).size === 1
       && a.gapToken === '3px',
@@ -178,8 +182,16 @@ async function main() {
   check('C1 悬停该书垂直向上 20%',
     Math.abs(liftTy + 0.2 * h.heights[2]) <= 1.5,
     `ty=${liftTy} 20%*h=${(0.2 * h.heights[2]).toFixed(1)}`);
-  check('C2 其余书保持原位',
-    h.transforms.every((t, i) => i === 2 || t === 'none'), h.transforms.join(' | '));
+  check('C2 悬停形成波浪：相邻按距离递减抬起，远处归位', (() => {
+    // 指针在第 3 本（index 2）：本身 -20%，左右 1 本 -12%，左右 2 本 -6%，再远不动
+    const pct = (i) => Math.round((tyOf(h.transforms[i]) / h.heights[i]) * 1000) / 10;
+    const ok = Math.abs(pct(2) + 20) <= 1
+      && Math.abs(pct(1) + 12) <= 1 && Math.abs(pct(3) + 12) <= 1
+      && Math.abs(pct(0) + 6) <= 1 && Math.abs(pct(4) + 6) <= 1
+      && Math.abs(pct(5) + 2.5) <= 1
+      && h.transforms.every((t, i) => i < 6 || tyOf(t) === 0);
+    return ok;
+  })(), h.transforms.map((t, i) => `${i}:${tyOf(t).toFixed(1)}`).join(' '));
   check('C3 悬停不改变任何书的宽高',
     Math.max(...h.widths) - Math.min(...h.widths) < 2
       && Math.max(...h.heights) - Math.min(...h.heights) < 2,

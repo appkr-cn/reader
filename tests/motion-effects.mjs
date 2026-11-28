@@ -50,6 +50,14 @@ function tyOf(t) {
   const p = m[1].split(',').map(Number);
   return p.length === 6 ? p[5] : NaN;
 }
+// 取出 translateX（第 5 个值）：循环位移挂在这里
+function txOf(t) {
+  if (!t || t === 'none') return 0;
+  const m = t.match(/matrix\(([^)]+)\)/);
+  if (!m) return 0;
+  const p = m[1].split(',').map(Number);
+  return p.length === 6 ? p[4] : 0;
+}
 
 // 让页面看起来像普通浏览器：Playwright 默认 navigator.webdriver === true，
 // 业务代码会在自动化控制下关闭装饰性无限动画（见 BookShelf3D.vue 注释）。
@@ -127,8 +135,7 @@ async function main() {
     const cg1 = g1 ? getComputedStyle(g1) : null;
     return {
       isMarquee: track.classList.contains('is-marquee'),
-      anim: getComputedStyle(track).animationName,
-      dur: getComputedStyle(track).animationDuration,
+      looping: track.getAttribute('data-looping'),
       rowCount: rows.length,
       bookCount: books.length,
       ghostCount: ghosts.length,
@@ -142,16 +149,19 @@ async function main() {
         && cs1.backgroundColor === cg1.backgroundColor,
       spineTextSame: !!cs1 && !!cg1 && cs1.color === cg1.color,
       rowOverflow: real.scrollWidth - real.clientWidth,
+      scrollbarH: (() => {
+        const vp = document.querySelector('.shelf-viewport');
+        return vp ? vp.offsetHeight - vp.clientHeight : -1;
+      })(),
       viewportScrollable: (() => {
         const vp = document.querySelector('.shelf-viewport');
         return vp ? vp.scrollWidth > vp.clientWidth : false;
       })(),
     };
   });
-  // scoped CSS 会给 @keyframes 加哈希后缀（shelf-marquee-xxxxxxxx），用前缀匹配
   check('C1 书多溢出时默认启用 marquee 循环',
-    !!mq && mq.isMarquee && /^shelf-marquee/.test(mq.anim) && mq.viewportScrollable,
-    `isMarquee=${mq?.isMarquee} anim=${mq?.anim} scrollable=${mq?.viewportScrollable}`);
+    !!mq && mq.isMarquee && mq.looping === 'true' && mq.viewportScrollable,
+    `isMarquee=${mq?.isMarquee} looping=${mq?.looping} scrollable=${mq?.viewportScrollable}`);
   check('C2 track 由真实行 + ghost 行两份组成',
     !!mq && mq.rowCount === 2 && mq.ghostCount === N,
     `rows=${mq?.rowCount} ghosts=${mq?.ghostCount}`);
@@ -162,56 +172,73 @@ async function main() {
   check('C5 ghost 行书脊材质与真实行一致（接缝无色差）',
     !!mq && mq.spineBgSame && mq.spineTextSame,
     `bg=${mq?.spineBgSame} text=${mq?.spineTextSame}`);
-  check('C6 两份行等宽，translateX(-50%) 正好平移一整行',
+  check('C6 两份行等宽，位移一整行即无缝接回', 
     !!mq && Math.abs(mq.trackWidth - 2 * mq.rowWidth) <= 4,
     `track=${mq?.trackWidth} row=${mq?.rowWidth}`);
+  check('C8 书架下的横向滚动条已隐藏（不再有横条）',
+    !!mq && mq.scrollbarH === 0, String(mq?.scrollbarH));
 
   // 动画确实在跑（两次采样的 transform 不同）
   const t1 = await page.evaluate(() => getComputedStyle(document.querySelector('.shelf-track')).transform);
   await page.waitForTimeout(500);
   const t2 = await page.evaluate(() => getComputedStyle(document.querySelector('.shelf-track')).transform);
-  check('C7 光束循环动画持续运行', t1 !== t2, `${t1} -> ${t2}`);
+  check('C7 循环位移持续运行（两次采样位置不同）', t1 !== t2, `${t1} -> ${t2}`);
 
-  // ---------- D. 交互暂停并回退 V5 ----------
+  // ---------- D. 交互暂停：原地冻结，不归零（这正是抖动的根因） ----------
   const shelfBox = await page.locator('.shelf').boundingBox();
-  await page.mouse.move(shelfBox.x + shelfBox.width / 2, shelfBox.y + shelfBox.height / 2);
-  await page.waitForTimeout(250);
-  const paused = await page.evaluate(() => ({
-    isMarquee: document.querySelector('.shelf-track')?.classList.contains('is-marquee'),
+  const beforePause = await page.evaluate(() => ({
     transform: getComputedStyle(document.querySelector('.shelf-track')).transform,
   }));
-  check('D1 指针进入书架后立即暂停循环',
-    paused.isMarquee === false && (paused.transform === 'none' || paused.transform === 'matrix(1, 0, 0, 1, 0, 0)'),
-    `isMarquee=${paused.isMarquee} transform=${paused.transform}`);
+  await page.mouse.move(shelfBox.x + shelfBox.width / 2, shelfBox.y + 6);
+  await page.waitForTimeout(260);
+  const paused = await page.evaluate(() => ({
+    looping: document.querySelector('.shelf-track')?.getAttribute('data-looping'),
+    transform: getComputedStyle(document.querySelector('.shelf-track')).transform,
+  }));
+  const drift = Math.abs(txOf(paused.transform) - txOf(beforePause.transform));
+  check('D1 指针进入书架后立即暂停，且停在原处（不归零、不跳动）',
+    paused.looping === 'false' && Math.abs(txOf(paused.transform)) > 5 && drift < 40,
+    `looping=${paused.looping} tx=${txOf(paused.transform).toFixed(1)} 漂移=${drift.toFixed(1)}px`);
 
-  // ---------- E. hover lift 增强 ----------
+  await page.waitForTimeout(400);
+  const stillFrozen = await page.evaluate(() => getComputedStyle(document.querySelector('.shelf-track')).transform);
+  check('D1b 暂停后位移完全静止（不发生缓慢回弹）',
+    stillFrozen === paused.transform, `${txOf(paused.transform).toFixed(1)} -> ${txOf(stillFrozen).toFixed(1)}`);
+
+  // ---------- E. hover lift 增强 + 波浪 ----------
   await page.locator('.shelf-book').nth(3).hover();
-  await page.waitForTimeout(320);
+  await page.waitForTimeout(360);
   const hv = await page.evaluate(() => {
     const els = [...document.querySelectorAll('.shelf-book')];
     const e = els[3];
     const cs = getComputedStyle(e);
     const sp = getComputedStyle(e.querySelector('.spine'));
+    const info = els.map(x => {
+      const s = getComputedStyle(x);
+      return { ty: (() => {
+        const m = s.transform.match(/matrix\(([^)]+)\)/);
+        return m ? Number(m[1].split(',')[5]) : 0;
+      })(), h: x.getBoundingClientRect().height };
+    });
     return {
-      ty: (() => {
-        const m = cs.transform.match(/matrix\(([^)]+)\)/);
-        if (!m) return 0;
-        const p = m[1].split(',').map(Number);
-        return p.length === 6 ? p[5] : 0;
-      })(),
-      h: e.getBoundingClientRect().height,
+      ty: info[3].ty,
+      h: info[3].h,
+      info,
       shadow: cs.boxShadow,
       spineShadow: sp.boxShadow,
       spineBorder: sp.borderColor,
-      othersFlat: els.filter((_, i) => i !== 3).every(x => {
-        const t = getComputedStyle(x).transform;
-        return t === 'none' || /matrix\(1, 0, 0, 1, 0, 0\)/.test(t);
-      }),
     };
   });
   check('E1 hover 仍保持 V5 的 translateY(-20%) 几何契约',
-    Math.abs(hv.ty + hv.h * 0.2) < 2 && hv.othersFlat,
-    `ty=${hv.ty} h=${hv.h} othersFlat=${hv.othersFlat}`);
+    Math.abs(hv.ty + hv.h * 0.2) < 2, `ty=${hv.ty} h=${hv.h}`);
+  check('E1b 悬停形成波浪：相邻按距离递减，第三级之外不动', (() => {
+    const pct = (i) => Math.round((hv.info[i].ty / hv.info[i].h) * 1000) / 10;
+    return Math.abs(pct(3) + 20) <= 1
+      && Math.abs(pct(2) + 12) <= 1 && Math.abs(pct(4) + 12) <= 1
+      && Math.abs(pct(1) + 6) <= 1 && Math.abs(pct(5) + 6) <= 1
+      && Math.abs(pct(0) + 2.5) <= 1 && Math.abs(pct(6) + 2.5) <= 1
+      && hv.info.slice(7).every(x => x.ty === 0);
+  })(), hv.info.map((x, i) => `${i}:${x.ty.toFixed(1)}`).join(' '));
   check('E2 hover 叠加荧光描边（--app-accent-line）',
     /47,\s*156,\s*9/.test(hv.shadow), hv.shadow.slice(0, 160));
   check('E3 hover 书脊顶部高光取 --app-accent',
@@ -219,33 +246,62 @@ async function main() {
     `shadow=${hv.spineShadow.slice(0, 120)} border=${hv.spineBorder}`);
 
   await page.mouse.move(4, 4);
-  await page.waitForTimeout(320);
+  await page.waitForTimeout(360);
   const afterLeave = await page.evaluate(() => ({
     flat: [...document.querySelectorAll('.shelf-book')].every(e => {
       const t = getComputedStyle(e).transform;
       return t === 'none' || /matrix\(1, 0, 0, 1, 0, 0\)/.test(t);
     }),
-    isMarquee: document.querySelector('.shelf-track')?.classList.contains('is-marquee'),
+    looping: document.querySelector('.shelf-track')?.getAttribute('data-looping'),
   }));
-  check('E4 指针移开后书脊归位', afterLeave.flat, JSON.stringify(afterLeave));
-  check('E5 指针移开后恢复循环', afterLeave.isMarquee === true, String(afterLeave.isMarquee));
+  check('E4 指针移开后书脊归位', afterLeave.flat, String(afterLeave.flat));
+  check('E5 指针移开后恢复循环', afterLeave.looping === 'true', String(afterLeave.looping));
 
-  // 选中当前书 → 陈列态结束，循环保持关闭，V5 联动生效
-  await page.mouse.move(shelfBox.x + shelfBox.width / 2, shelfBox.y + shelfBox.height / 2);
-  await page.waitForTimeout(200);
+  // 选中当前书 → 循环停止；点击瞬间书不应有任何位移（抖动根因）
+  await page.mouse.move(shelfBox.x + shelfBox.width / 2, shelfBox.y + 6);
+  await page.waitForTimeout(220);
   const pickedTitle = (await page.locator('.shelf-book').nth(5).getAttribute('title')).trim();
+  const beforeClick = await page.evaluate(() => {
+    const r = document.querySelectorAll('.shelf-book')[5].getBoundingClientRect();
+    return { left: r.left, top: r.top };
+  });
   await page.locator('.shelf-book').nth(5).click();
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(120);
+  const afterClick = await page.evaluate(() => {
+    const r = document.querySelectorAll('.shelf-book')[5].getBoundingClientRect();
+    return { left: r.left, top: r.top };
+  });
+  await page.waitForTimeout(420);
   const picked = await page.evaluate(() => ({
-    isMarquee: document.querySelector('.shelf-track')?.classList.contains('is-marquee'),
+    looping: document.querySelector('.shelf-track')?.getAttribute('data-looping'),
     current: document.querySelectorAll('.shelf-book.current').length,
     ariaSelected: document.querySelectorAll('.shelf-book[aria-selected="true"]').length,
     infoTitle: document.querySelector('.info-title')?.textContent.trim() || '',
   }));
-  check('D2 选中当前书后循环关闭且 V5 联动照常',
-    picked.isMarquee === false && picked.current === 1 && picked.ariaSelected === 1
+  const clickShift = Math.abs(afterClick.left - beforeClick.left);
+  check('D2 点击选中：书在原地不动（位移 < 3px），没有抖动',
+    clickShift < 3, `水平位移=${clickShift.toFixed(2)}px`);
+  check('D3 选中当前书后循环停止且 V5 联动照常',
+    picked.looping === 'false' && picked.current === 1 && picked.ariaSelected === 1
     && picked.infoTitle === pickedTitle,
     `${JSON.stringify(picked)} / ${pickedTitle}`);
+
+  // 二次点击同一本：幂等，不重复触发滚动 / 位移
+  const anchor = await page.evaluate(() => {
+    const vp = document.querySelector('.shelf-viewport');
+    const r = document.querySelectorAll('.shelf-book')[5].getBoundingClientRect();
+    return { sl: Math.round(vp.scrollLeft), left: Math.round(r.left) };
+  });
+  await page.locator('.shelf-book').nth(5).click();
+  await page.waitForTimeout(360);
+  const again = await page.evaluate(() => {
+    const vp = document.querySelector('.shelf-viewport');
+    const r = document.querySelectorAll('.shelf-book')[5].getBoundingClientRect();
+    return { sl: Math.round(vp.scrollLeft), left: Math.round(r.left) };
+  });
+  check('D4 二次点击同一本幂等（滚动位置与书的位置都不变）',
+    again.sl === anchor.sl && Math.abs(again.left - anchor.left) <= 1,
+    JSON.stringify({ anchor, again }));
 
   // ---------- F. 关闭条件 ----------
   const pAuto = await browser.newPage({ viewport: { width: 1440, height: 900 } });

@@ -107,8 +107,12 @@
   书底只靠 `.shelf-viewport` 的 padding 留白；不要再加回 1px 横向基准线 / 投影底座 /
   伪元素底线，`tests/shelf-lift.mjs` 的 A8 会断言 `.shelf-floor` 数量为 0。
 - **书多时横向滚动，不得裁掉首尾**：`.shelf-viewport`（`overflow-x:auto` / `overflow-y:hidden`、
-  两端渐隐 + 细滚动条）包住 `.shelf-row`；row 用 `width: max-content` + `min-width: 100%`，
+  两端渐隐）包住 `.shelf-track` / `.shelf-row`；row 用 `width: max-content` + `min-width: 100%`，
   书少时 `justify-content: center` 居中，书多时从第一本起排开、可滚到最后一本。
+  **滚动条必须隐藏**（`scrollbar-width:none` + `::-webkit-scrollbar{display:none}`）：
+  用户明确要求「删除书架中的横条」，书多时的提示只靠两端渐隐；滚动能力保留
+  （拖动 / 触控板 / 方向键）。`tests/shelf-lift.mjs` 的 A8b 断言
+  `offsetHeight === clientHeight`（滚动条占位为 0）。
   **禁止**再给 row 写 `max-width` 限宽或让 `.shelf` 用 `overflow:hidden` 硬裁
   （18 本时曾左右各裁掉 2–5 本，首尾完全看不见且点不到）；`.shelf` 保持
   `overflow: visible`，裁切只由 `.shelf-viewport` 的滚动容器负责。
@@ -133,10 +137,21 @@
   传给 `BookShelf3D`。对应书加唯一 `.current` 标记（荧光顶条 + 描边、不抬书）与
   `aria-selected="true"`，并由 `scrollToIndex()` 滚到视野中央；`role="listbox"` 配
   `aria-activedescendant`。**首屏仍不选中任何书**，交互后才出现标记。
-- 交互：**抬起只交给 CSS `:hover` / `:active`**，只对该书做 `translateY(-20%)`，
+  循环模式下选中不强行居中：书已可见就不动（避免「点了之后整排滑一下」），
+  只有切到视口外的书才平滑滚入，见下方 marquee 段。
+- **hover lift 增强**：保留 V5 的 `translateY(-20%)` 几何契约（不缩放、不改宽高、
+  `focus-visible` 仍只描边不抬书），只叠加 `--app-accent-line` 荧光描边、
+  `--app-accent` 顶部高光、加权投影与书脊 `brightness(1.06)` 提亮。
+  相邻书用 `:has()` 递减抬起形成波浪（见下一条交互段），波浪书不带荧光描边。
+- 交互：**抬起只交给 CSS `:hover` / `:active`**，被指到的那本 `translateY(-20%)`，
   指针丢失立即归位；`:focus-visible` 只描边、**不抬书**（否则键盘焦点书会与鼠标悬停那本
-  同时抬起）。JS 只做两件事：点击书脊 → `emit('select', i)`；横向拖动 > 40px →
-  `emit('step', ±1)`。点击不进入阅读，开书唯一入口是信息区「开始 / 继续阅读」按钮。
+  同时抬起）。**波浪联动**：用 `:has()` 让左右相邻书按 1 / 2 / 3 级递减抬起
+  （-12% / -6% / -2.5%），形成向两侧扩散的涟漪，更远保持原位；波浪书不加荧光描边。
+  `prefers-reduced-motion` 下取消波浪，只留被指到那本的静态抬起。JS 只做两件事：
+  点击书脊 → `emit('select', i)`；横向拖动 > 40px → `emit('step', ±1)`。
+  **拖动阈值**：`|dx| > 12px` 且明显偏横向才进入拖动态，只有真的 `|dx| > 40`
+  才吞掉随后的 click（旧版 8px 就吞，手一抖点了没反应，表现为「响应慢」）。
+  点击不进入阅读，开书唯一入口是信息区「开始 / 继续阅读」按钮。
 - 书脊竖排书名常驻、宽度锁死，防止书名漂移。
   规矩见 `docs/design-system.md` 07 书架版面（V5 可滚动横排）。
 - **开卷按钮 border-beam**：`tokens.css` 用 `@property --app-beam-angle` +
@@ -146,21 +161,29 @@
   `--app-accent*` / `--app-accent-strong` / `--app-accent-soft`，荧光面积 < 5%，
   不得铺面或改按钮文字；`prefers-reduced-motion` 下 `animation:none; opacity:0`
   回到普通墨底主按钮。按钮仍是「开始 / 继续阅读」唯一开卷入口，文案与点击不变。
-- **hover lift 增强**：保留 V5 的 `translateY(-20%)` 几何契约（不缩放、不改宽高、
-  `focus-visible` 仍只描边不抬书），只叠加 `--app-accent-line` 荧光描边、
-  `--app-accent` 顶部高光、加权投影与书脊 `brightness(1.06)` 提亮。
-- **书架 marquee 循环**：`.shelf-viewport` 内新增 `.shelf-track`，装「真实
-  `.shelf-row` + 纯视觉 `.shelf-row--ghost`」两份等宽行，`translateX(-50%)`
-  正好平移一整行做无缝循环。ghost 必须用独立 `.shelf-ghost` class（**不进
-  `.shelf-book` 计数**）、`aria-hidden="true"` + `inert` + `pointer-events:none`；
-  书脊材质选择器（`.stone .spine` / `.ink .spine`）**必须同时覆盖 `.shelf-ghost`**，
-  否则循环接缝会露出色差。启用条件缺一不可：`overflowing && !reducedMotion &&
-  !navigator.webdriver && activeIndex == null && !hovering && !focusWithin`；
-  任意 hover / focus / 选中当前书立即移除 `.is-marquee`，transform 归零，回退到
-  V5 静态几何、首尾可达与 `scrollToIndex()` 联动。书少不溢出时保持 V5 居中陈列。
+- **书架 marquee 循环是帧驱动的，不是 CSS animation**：`.shelf-viewport` 内
+  `.shelf-track` 装「真实 `.shelf-row` + 纯视觉 `.shelf-row--ghost`」两份等宽行；
+  `requestAnimationFrame` 逐帧写 track 的 `translate3d(-offset,0,0)`，offset 推到一行宽时取模
+  → 第二行接上，视觉无缝。**必须保持帧驱动**：CSS animation 一旦被移除，transform 立刻归零，
+  指针刚碰到书整排就「跳」一下 —— 这正是用户反馈的抖动，不要改回 `@keyframes`。
+  条件拆成两层：`marqueeOn`（结构：溢出 && 非 reducedMotion && 非 `navigator.webdriver`，
+  决定 ghost 是否挂载）与 `marqueePaused`（hover / focusWithin / `activeIndex != null`，
+  只停止累加）。暂停时**位移原地冻结、ghost 不卸载**，恢复时从同一位置继续，全程无跳变。
+- **选中时做一次控制权交接**：`handoffToScroll()` 把位移交给 `scrollLeft`
+  （transform 归零 + scrollLeft 设同值，视觉零位移），因为 transform 只能单向向左，
+  索引靠前的书会被推出视口永久够不着；交接后 `scrollToIndex()` 覆盖整个可滚范围，
+  任意书都能带进来。点击时书本就在指针下 → `isFullyVisible()` 为真 → 不滚动、零位移
+  （`tests/motion-effects.mjs` 的 D2 断言位移 < 3px）；只有箭头 / 方向键切到视口外才滚。
+  `pick(i)` 对已选中的那本幂等，二次点击不重放滚动（D4）。
+  ghost 必须用独立 `.shelf-ghost` class（**不进 `.shelf-book` 计数**）、
+  `aria-hidden="true"` + `inert` + `pointer-events:none`；书脊材质选择器
+  （`.stone .spine` / `.ink .spine`）**必须同时覆盖 `.shelf-ghost`**，否则接缝露色差。
+  书少不溢出时保持 V5 居中陈列。
 - **自动化控制下关闭无限位移动画**：`navigator.webdriver === true`（Playwright / CDP）
   时不启用 marquee。否则书脊持续位移，Playwright 的 `hover()` / `click()` 永远
   等不到元素 stable，全套回归会卡死；真实浏览器该值为 `false`，用户看到的循环不受影响。
+  `.shelf-track[data-looping="true|false"]` 是当前是否在推进的唯一观测点，测试用它而不是
+  `is-marquee`（后者只表示结构条件，暂停时依然存在）。
   新增专项 `tests/motion-effects.mjs` 用 `addInitScript` 把该值覆盖为 `false` 来
   验证真实默认动效，**须纳入全套回归**。
 - 分类管理统一在左侧导航：分类行「⋯」展开行内操作条（重命名 / 删除 / 上移下移），
