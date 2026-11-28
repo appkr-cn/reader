@@ -99,6 +99,27 @@ server/data/
 | `READER_DATA_DIR` | `server/data` | 上传与缓存根目录 |
 | `READER_API_TARGET` | `http://127.0.0.1:3001` | Vite 开发代理的 API 目标 |
 
+## 部署上线
+
+构建产物由后端一起托管，线上只需一个进程、一个端口（3001），**不需要单独的前端服务器**。
+
+```bash
+# 本机 / 局域网
+npm run build && npm start            # 打开 http://<本机IP>:3001/
+
+# 有 Docker 的服务器
+docker compose up -d --build          # 数据在命名卷 reader-data 的 /data 下
+```
+
+仓库已备好 `Dockerfile`、`docker-compose.yml`、`deploy/nginx.conf`（含 300MB 上传与超时配置）、
+`deploy/ecosystem.config.cjs`（PM2 单实例守护）。
+
+三点必须注意：书库是本地 SQLite，`server/data`（或容器 `/data`）必须持久化；
+应用没有登录体系，放公网前请加一层 Basic Auth；SQLite 单写者，只能单实例运行。
+
+完整步骤（VPS + Docker / 裸 Node + PM2 + Nginx + HTTPS / 内网穿透、备份迁移、常见故障）
+见 [`docs/deploy.md`](docs/deploy.md)。
+
 ## 目录结构
 
 ```
@@ -117,7 +138,9 @@ reader/
 │       ├── services/           格式嗅探、解析、元数据、分块、目录、文本解码
 │       └── db.js               表结构与幂等迁移
 ├── tests/                      Playwright 回归脚本 + 样本生成
-├── docs/                       设计系统、格式方案、PDF 渲染、元数据、排版
+├── docs/                       设计系统、格式方案、PDF 渲染、元数据、排版、部署
+├── deploy/                     nginx.conf / PM2 配置
+├── Dockerfile                  单镜像：前端构建 + 后端 + 健康检查
 └── AGENTS.md                   项目协作规范与硬性契约
 ```
 
@@ -192,6 +215,7 @@ node tests/e2e.mjs
 | [`docs/pdf-rendering.md`](docs/pdf-rendering.md) | PDF 原页渲染与中文 CMap / 字体资源 |
 | [`docs/metadata.md`](docs/metadata.md) | 书名 / 作者识别规则 |
 | [`docs/typography.md`](docs/typography.md) | 正文排版、分页与度量 |
+| [`docs/deploy.md`](docs/deploy.md) | 部署上线：Docker / PM2 + Nginx + HTTPS、备份迁移、故障排查 |
 | [`AGENTS.md`](AGENTS.md) | 硬性契约（导航解耦、按需加载正文、书架几何、判重规则等） |
 
 ## 已知限制

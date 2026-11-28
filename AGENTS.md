@@ -242,4 +242,10 @@
   `client/vite.config.js` 用 `define` 注入 `__APP_VERSION__` / `__APP_STAGE__` 供侧栏徽标显示；
   发版时同步 `client/package.json`、`server/package.json`、三个 `package-lock.json`
   （顶层与 `packages[""]` 各一处）、本行版本、`README.md` 徽标，并打 `v<version>` 附注标签。
+- **部署形态固定为单体单进程**：`client/dist` 由 3001 后端托管，线上只开一个端口；
+  数据全在 `server/data`（SQLite + uploads + cache），Docker / 反代必须把它挂成持久卷。
+  部署文件：根 `Dockerfile`、`docker-compose.yml`、`deploy/nginx.conf`（`client_max_body_size 320m`、
+  `proxy_read_timeout 300s`）、`deploy/ecosystem.config.cjs`（PM2 **单实例 fork**，
+  SQLite 单写者禁止 cluster）；完整步骤与故障排查见 `docs/deploy.md`。
+  应用本身**没有登录体系**，暴露公网前必须在反代层加 Basic Auth 或限制内网访问。
 - 项目根目录：`D:/Projects/reader/`。

@@ -1,0 +1,41 @@
+# reader · 单机 Docker Compose 部署
+# 启动：docker compose up -d --build
+# 数据：命名卷 reader-data 挂在 /data（SQLite + 原始文件 + 解析缓存）
+# 升级：git pull && docker compose up -d --build
+
+services:
+  reader:
+    build:
+      context: .
+    # 想按版本回滚就自己打标签：docker build -t reader:1.1.0-beta.4 .
+    image: reader:latest
+    container_name: reader
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: "3001"
+      READER_DB_PATH: /data/reader.db
+      READER_DATA_DIR: /data
+    volumes:
+      # 想直接备份到宿主目录就换成：./data:/data
+      # 注意 bind mount 需先 `mkdir -p data && sudo chown -R 1000:1000 data`
+      - reader-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/api/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  reader-data:
