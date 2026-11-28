@@ -205,7 +205,7 @@ async function main() {
   check('D1b 暂停后位移完全静止（不发生缓慢回弹）',
     stillFrozen === paused.transform, `${txOf(paused.transform).toFixed(1)} -> ${txOf(stillFrozen).toFixed(1)}`);
 
-  // ---------- E. hover lift 增强 + 波浪 ----------
+  // ---------- E. hover lift 增强（只抬一本） ----------
   await page.locator('.shelf-book').nth(3).hover();
   await page.waitForTimeout(360);
   const hv = await page.evaluate(() => {
@@ -232,13 +232,10 @@ async function main() {
   });
   check('E1 hover 仍保持 V5 的 translateY(-20%) 几何契约',
     Math.abs(hv.ty + hv.h * 0.2) < 2, `ty=${hv.ty} h=${hv.h}`);
-  check('E1b 悬停形成波浪：相邻按距离递减，第三级之外不动', (() => {
+  check('E1b 悬停只抬该书，相邻按 0 保持原位', (() => {
     const pct = (i) => Math.round((hv.info[i].ty / hv.info[i].h) * 1000) / 10;
     return Math.abs(pct(3) + 20) <= 1
-      && Math.abs(pct(2) + 12) <= 1 && Math.abs(pct(4) + 12) <= 1
-      && Math.abs(pct(1) + 6) <= 1 && Math.abs(pct(5) + 6) <= 1
-      && Math.abs(pct(0) + 2.5) <= 1 && Math.abs(pct(6) + 2.5) <= 1
-      && hv.info.slice(7).every(x => x.ty === 0);
+      && hv.info.every((x, i) => i === 3 || Math.abs(x.ty) < 0.6);
   })(), hv.info.map((x, i) => `${i}:${x.ty.toFixed(1)}`).join(' '));
   check('E2 hover 叠加荧光描边 / 投影（--app-accent-line），且挂在书脊上随书抬起',
     /47,\s*156,\s*9/.test(hv.spineShadow), hv.spineShadow.slice(0, 160));
@@ -329,7 +326,7 @@ async function main() {
     again.sl === anchor.sl && Math.abs(again.left - anchor.left) <= 1,
     JSON.stringify({ anchor, again }));
 
-  // ---------- G. 循环接续出来的副本：与真实书同样的 hover / 波浪 / 点选 ----------
+  // ---------- G. 循环接续出来的副本：与真实书同样的 hover / 点选 ----------
   // 单独的页面：前面的用例已经选中过书，activeIndex != null 时循环是暂停的。
   const pGhost = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   attach(pGhost);
@@ -380,10 +377,10 @@ async function main() {
       looping: document.querySelector('.shelf-track').getAttribute('data-looping'),
     };
   }, ghostTarget.i);
-  check('G1 循环出来的副本同样抬起 20%，左右波浪照常递减',
+  check('G1 循环出来的副本同样抬起 20%，左右相邻不动',
     Math.abs(ghostHover.self + 0.2 * ghostHover.h) < 2
-      && (ghostHover.left === null || Math.abs(ghostHover.left + 0.12 * ghostHover.h) < 2)
-      && (ghostHover.right === null || Math.abs(ghostHover.right + 0.12 * ghostHover.h) < 2),
+      && (ghostHover.left === null || Math.abs(ghostHover.left) < 0.6)
+      && (ghostHover.right === null || Math.abs(ghostHover.right) < 0.6),
     JSON.stringify(ghostHover));
   check('G2 副本悬停时循环暂停（效果不会被位移带走）',
     ghostHover.looping === 'false', String(ghostHover.looping));

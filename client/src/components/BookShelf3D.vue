@@ -231,8 +231,8 @@ onBeforeUnmount(() => {
 });
 
 /* ------------------------------------------------------------ 交互
-   书脊只负责陈列：鼠标的「向上抬起」交给 CSS :hover / :active（相邻书形成波浪），
-   指针离开即归位。JS 只处理两件事：点击把下方信息区切到这本（select）、
+   书脊只负责陈列：鼠标的「向上抬起」交给 CSS :hover / :active，只抬指针下的那一本，
+   相邻书不动；指针离开即归位。JS 只处理两件事：点击把下方信息区切到这本（select）、
    横向拖动超过阈值翻一本（step）。
 
    响应速度的两处修正：
@@ -483,44 +483,26 @@ function onPointerCancel() {
 }
 :is(.shelf-book, .shelf-ghost):hover .spine-no { color: var(--app-accent-strong); opacity: 1; }
 
-/* ---------------------------------------------------------------- hover 波浪
-   指针滑过书脊时不只是被指到的那本抬起：左右相邻按 1 / 2 / 3 级递减跟着抬
-   （20% → 12% → 6% → 2.5%），形成一次向两侧扩散的涟漪，再远保持原位；
-   指针移开全部归位。纯 CSS :has() 实现，零 JS 开销，也天然避开了
-   「循环位移」与「书本抬起」两套 transform 互相覆盖。
-   只有被直接悬停的那本带荧光描边，波浪书只做轻微位移，不抢焦点。
-   选择器用 :is() 同时覆盖真实书与副本书，两行的波浪行为完全一致。 */
-:is(.shelf-book, .shelf-ghost):has(+ :is(.shelf-book, .shelf-ghost):hover) .spine { transform: translateY(-12%); }
-:is(.shelf-book, .shelf-ghost):has(+ :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost):hover) .spine { transform: translateY(-6%); }
-:is(.shelf-book, .shelf-ghost):has(+ :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost):hover) .spine { transform: translateY(-2.5%); }
-:is(.shelf-book, .shelf-ghost):hover + :is(.shelf-book, .shelf-ghost) .spine { transform: translateY(-12%); }
-:is(.shelf-book, .shelf-ghost):hover + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) .spine { transform: translateY(-6%); }
-:is(.shelf-book, .shelf-ghost):hover + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) .spine { transform: translateY(-2.5%); }
+/* ---------------------------------------------------------------- 只抬一本
+   悬停只作用于指针下的那本，相邻书保持原位、不做波浪联动。
+   （曾用 :has() 让左右 1/2/3 级递减跟随抬起，形成整排涟漪；实测视觉噪声大、
+   一排书同时位移反而盖住了当前这本，按需求收敛成「只有当前书有反馈」。）
+   位移仍挂在内层 .spine，按钮盒子不动，理由见上方「单本书」段落。 */
 
 .shelf-book:focus-visible { outline: none; }
 .shelf-book:focus-visible .spine { outline: 2px solid var(--app-accent-strong); outline-offset: -2px; }
 
-/* 当前书：荧光顶条 + 描边 + 编号提亮，只做标记、不抬起，
-   避免与 hover 的「抬起 / 归位」冲突；陈列态没有任何书带这个标记。
-   点选副本时标记也打在副本上（同一本书），画面里就有回应。 */
+/* 当前书：四边统一的细窄描边（1px 亮边 + 1px 半透明外扩）+ 编号提亮，
+   只做标记、不抬起，避免与 hover 的「抬起 / 归位」冲突；陈列态没有书带这个标记。
+   不要单独加粗顶边：旧版用 3px 的 ::after 荧光顶条，顶边明显粗于其余三边，
+   书脊看上去「上沿缺一段、又突然变厚」，现在取消，四边同为一条细线。 */
 :is(.shelf-book, .shelf-ghost).current { z-index: 1; }
 :is(.shelf-book, .shelf-ghost).current .spine {
   border-color: var(--app-accent-strong);
   box-shadow:
     0 10px 18px -14px rgba(0, 0, 0, 0.6),
-    inset 2px 0 0 rgba(255, 255, 255, 0.13),
     inset 0 -14px 16px -14px rgba(0, 0, 0, 0.55),
-    0 0 0 1px var(--app-accent-strong);
-}
-:is(.shelf-book, .shelf-ghost).current .spine::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: var(--app-accent);
-  pointer-events: none;
+    0 0 0 1px var(--app-accent-line);
 }
 :is(.shelf-book, .shelf-ghost).current .spine-no { color: var(--app-accent-strong); opacity: 1; }
 
@@ -630,12 +612,5 @@ function onPointerCancel() {
 }
 @media (prefers-reduced-motion: reduce) {
   .spine { transition: none; }
-  /* 减少动效：取消波浪联动，只保留被指到的那本静态抬起，避免一排书同时位移 */
-  :is(.shelf-book, .shelf-ghost):has(+ :is(.shelf-book, .shelf-ghost):hover) .spine,
-  :is(.shelf-book, .shelf-ghost):has(+ :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost):hover) .spine,
-  :is(.shelf-book, .shelf-ghost):has(+ :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost):hover) .spine,
-  :is(.shelf-book, .shelf-ghost):hover + :is(.shelf-book, .shelf-ghost) .spine,
-  :is(.shelf-book, .shelf-ghost):hover + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) .spine,
-  :is(.shelf-book, .shelf-ghost):hover + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) + :is(.shelf-book, .shelf-ghost) .spine { transform: none; }
 }
 </style>

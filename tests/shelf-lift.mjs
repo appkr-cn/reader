@@ -183,14 +183,11 @@ async function main() {
   check('C1 悬停该书垂直向上 20%',
     Math.abs(liftTy + 0.2 * h.heights[2]) <= 1.5,
     `ty=${liftTy} 20%*h=${(0.2 * h.heights[2]).toFixed(1)}`);
-  check('C2 悬停形成波浪：相邻按距离递减抬起，远处归位', (() => {
-    // 指针在第 3 本（index 2）：本身 -20%，左右 1 本 -12%，左右 2 本 -6%，再远不动
+  check('C2 悬停只抬该书，相邻书不动', (() => {
+    // 指针在第 3 本（index 2）：只有它 -20%，左右邻书保持 0
     const pct = (i) => Math.round((tyOf(h.transforms[i]) / h.heights[i]) * 1000) / 10;
     const ok = Math.abs(pct(2) + 20) <= 1
-      && Math.abs(pct(1) + 12) <= 1 && Math.abs(pct(3) + 12) <= 1
-      && Math.abs(pct(0) + 6) <= 1 && Math.abs(pct(4) + 6) <= 1
-      && Math.abs(pct(5) + 2.5) <= 1
-      && h.transforms.every((t, i) => i < 6 || tyOf(t) === 0);
+      && h.transforms.every((t, i) => i === 2 || Math.abs(tyOf(t)) < 0.6);
     return ok;
   })(), h.transforms.map((t, i) => `${i}:${tyOf(t).toFixed(1)}`).join(' '));
   check('C3 悬停不改变任何书的宽高',
