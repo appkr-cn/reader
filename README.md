@@ -14,7 +14,9 @@
 书库就是一个 SQLite 文件，不上传、不联网、不需要账号。整个应用一个进程一个端口，
 `npm start` 就能用，也可以塞进 Docker 挂在 NAS 或小主机上。
 
-![发现页：横排书脊陈列](docs/screenshots/01-discover.png)
+![书斋一图看完：发现页、宫格版式、阅读页、书目编辑台、导航管理](docs/screenshots/00-overview.png)
+
+<sub>一图看完：发现页横排书脊 · 书封宫格 · 阅读页 · 书目编辑台 · 导航管理。版式源文件见 [`docs/overview.html`](docs/overview.html)，改完文案重截即可。</sub>
 
 ## 能做什么
 
@@ -187,7 +189,7 @@ reader/
 │       └── db.js               表结构与幂等迁移
 ├── tests/                      Playwright 回归脚本 + 样本生成
 ├── scripts/                    打包工具：package-local.mjs（桌面单机版）+ local/ 启动模板
-├── docs/                       设计系统、格式方案、PDF 渲染、元数据、排版、部署
+├── docs/                       设计系统、格式方案、PDF 渲染、元数据、排版、部署、介绍总图
 ├── deploy/                     nginx.conf / PM2 配置
 ├── Dockerfile                  单镜像：前端构建 + 后端 + 健康检查
 ├── CHANGELOG.md                版本记录与打版判定规则

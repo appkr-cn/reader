@@ -17,3 +17,6 @@ tests/_shot*.mjs
 
 # 本地工作记录（含本机绝对路径与过程日志，不入库）
 .workbuddy/
+
+# 部署/打包产物（含书库快照，不入库）
+dist-deploy/
