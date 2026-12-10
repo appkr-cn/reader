@@ -20,7 +20,7 @@ const CAT_A = '形态测试甲';
 const CAT_B = '形态测试乙';
 const A_COUNT = 3;   // 分类甲的书数
 const B_COUNT = 2;   // 分类乙的书数
-const REST_COUNT = 2; // 未分类书数
+const REST_COUNT = 2; // 暂未分类书数
 const ALL_COUNT = A_COUNT + B_COUNT + REST_COUNT;
 
 let pass = 0, fail = 0;
@@ -52,7 +52,7 @@ async function importBook(title, categoryId) {
 }
 
 async function main() {
-  // ---------- 构造干净环境：两个分类各有书，全部书籍另有未分类书 ----------
+  // ---------- 构造干净环境：两个分类各有书，全部书籍另有暂未分类书 ----------
   const books0 = await getJSON(`${API}/books`);
   for (const b of books0) await fetch(`${API}/books/${b.id}`, { method: 'DELETE' });
   const cats0 = await getJSON(`${API}/categories`);

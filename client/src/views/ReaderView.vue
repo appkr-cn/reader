@@ -9,6 +9,8 @@ import PdfPagePane from '../components/PdfPagePane.vue';
 import SlidePane from '../components/SlidePane.vue';
 
 const store = useReaderStore();
+// 版本号由 vite.config.js 从根 package.json 注入，右下角角标复用同一数据源
+const APP_VERSION = __APP_VERSION__;
 const book = computed(() => store.currentBook);
 const isFixed = computed(() => store.isImageBook);
 const isSlides = computed(() => store.isSlides);
@@ -409,6 +411,8 @@ async function onImport(items) {
         <div class="import-sub">完成后会留在当前页</div>
       </div>
     </div>
+
+    <span class="version-badge" :title="'书斋 v' + APP_VERSION">v{{ APP_VERSION }}</span>
   </div>
 </template>
 
@@ -591,5 +595,20 @@ async function onImport(items) {
 @media (max-width: 1024px) {
   .tb.icon.toc-btn { width: 30px; padding: 4px 0; }
   .toc-txt { display: none; }
+}
+
+/* 全局右下角版本角标：纯文字、等宽、低调灰字，不遮挡交互 */
+.version-badge {
+  position: fixed;
+  right: 14px;
+  bottom: 10px;
+  z-index: 5;
+  font-family: var(--app-mono);
+  font-size: var(--app-fs-micro);
+  letter-spacing: 0.04em;
+  color: var(--app-dim);
+  opacity: 0.75;
+  pointer-events: none;
+  user-select: none;
 }
 </style>

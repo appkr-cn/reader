@@ -24,7 +24,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['close', 'confirm']);
 
-// 归属导航：排除「全部书籍」（它是视图不是容器），另给「未分类」
+// 归属导航：排除「全部书籍」（它是视图不是容器），另给「暂未分类」
 const navOptions = computed(() => props.categories.filter(c => c.name !== '全部书籍'));
 const bulkCategory = ref(props.defaultCategoryId == null ? '' : String(props.defaultCategoryId));
 
@@ -153,7 +153,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearTimeo
       <div class="org-bulk">
         <span class="app-label">统一归类</span>
         <select v-model="bulkCategory" aria-label="统一设置归属导航">
-          <option value="">未分类</option>
+          <option value="">暂未分类</option>
           <option v-for="c in navOptions" :key="c.id" :value="String(c.id)">{{ c.name }}</option>
         </select>
         <button class="org-bulk-apply" :disabled="!drafts.length || busy" @click="applyBulk">应用到全部</button>
@@ -192,7 +192,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearTimeo
             <label class="org-field f-cat">
               <span class="app-label">归属导航 / 哪类书</span>
               <select v-model="d.categoryId" :disabled="busy" aria-label="归属导航分类">
-                <option value="">未分类</option>
+                <option value="">暂未分类</option>
                 <option v-for="c in navOptions" :key="c.id" :value="String(c.id)">{{ c.name }}</option>
               </select>
             </label>

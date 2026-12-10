@@ -144,7 +144,11 @@ if (legacyPdfs.length) {
 // 旧分类名归一：不管以前判成 pdf-text 还是 pdf-image，现在都只是 pdf
 db.exec("UPDATE books SET source_type = 'pdf' WHERE format = 'pdf' AND source_type <> 'pdf'");
 
-const defaultCategories = ['全部书籍', '文学小说', '技术阅读', '哲学历史', '待读清单'];
+// 旧分类「待读清单」已废弃：库内无藏书，直接移除该记录；未归类书保持 category_id 为 NULL，
+// 留在「全部书籍」，不单独建导航分类。
+db.exec("DELETE FROM categories WHERE name IN ('待读清单', '暂未分类')");
+
+const defaultCategories = ['全部书籍', '文学小说', '技术阅读', '哲学历史'];
 const insertCat = db.prepare('INSERT INTO categories (name, sort_order) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = ?)');
 defaultCategories.forEach((name, i) => insertCat.run(name, i, name));
 

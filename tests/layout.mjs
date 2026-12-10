@@ -2,7 +2,7 @@
 // 不再写死「围炉夜话带释文 / 小窗幽记纯正文」这类早期纯文本样本，也不假定
 // rendition 只能是 reflowable——当前 PDF 一律 fixed、一源页一节可达数百节。
 // 改为对书库实际书籍做通用结构校验，任何环境（生产 / 隔离）都能跑。
-const API = process.env.READER_TEST_API || 'http://127.0.0.1:3001/api';
+const API = process.env.READER_TEST_API || 'http://127.0.0.1:3104/api';
 let pass = 0, fail = 0;
 const check = (name, ok, detail = '') => {
   if (ok) { pass++; console.log(`PASS  ${name}`); }

@@ -1,10 +1,11 @@
 {
   "name": "reader-server",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": true,
   "scripts": {
-    "dev": "node --watch src/index.js",
-    "start": "node src/index.js"
+    "dev": "node --watch src/index.js --no-static",
+    "start": "node src/index.js",
+    "dev:mock": "node --watch src/index.js --no-static --mock"
   },
   "dependencies": {
     "@meshesha/pptxjs": "^2.0.0",

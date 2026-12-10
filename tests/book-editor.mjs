@@ -117,8 +117,8 @@ async function main() {
   check('作者预填为库内值', await page.locator(authorInput).inputValue() === '原作者甲');
   check('推荐语预填为库内值', await page.locator(recoInput).inputValue() === '原来的推荐语甲');
   check('归属导航预填为库内值', await page.locator(catSelect).inputValue() === String(cat.id));
-  check('归属导航含「未分类」与测试分类',
-    (await page.locator(`${catSelect} option`).allTextContents()).includes('未分类')
+  check('归属导航含「暂未分类」与测试分类',
+    (await page.locator(`${catSelect} option`).allTextContents()).includes('暂未分类')
     && (await page.locator(`${catSelect} option`).allTextContents()).includes(CAT));
 
   await page.locator(titleInput).fill('改过的甲');
@@ -229,7 +229,7 @@ async function main() {
   check('无改动时 ESC 直接关闭', await page.locator('.be-panel').count() === 0);
 
   // ---------- H. 编辑台按当前导航范围筛选书单 ----------
-  // 把「乙改名了」归到测试分类，甲留在未分类：分类页打开时只应看到乙
+  // 把「乙改名了」归到测试分类，甲留在暂未分类：分类页打开时只应看到乙
   const yId = (await bookByTitle('乙改名了'))?.id;
   await fetch(`${API}/books/${yId}`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },

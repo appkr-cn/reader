@@ -1,6 +1,9 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import NavManager from './NavManager.vue';
+import { useReaderStore } from '../stores/reader';
+
+const store = useReaderStore();
 
 // 版本号与阶段由 vite.config.js 从根 package.json 注入，避免多处硬编码
 const APP_VERSION = __APP_VERSION__;

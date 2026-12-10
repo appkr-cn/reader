@@ -411,7 +411,7 @@ router.post('/batch', (req, res) => {
 
     if (action === 'move') {
       const raw = req.body.categoryId;
-      // 「全部书籍」是视图不是容器，不能当归属分类；空值表示未分类
+      // 「全部书籍」是视图不是容器，不能当归属分类；空值表示暂未分类
       let categoryId = (raw === null || raw === undefined || raw === '') ? null : Number(raw);
       if (categoryId !== null) {
         const cat = db.prepare('SELECT id, name FROM categories WHERE id = ?').get(categoryId);

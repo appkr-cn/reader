@@ -18,7 +18,7 @@ module.exports = {
       max_memory_restart: '512M',
       env: {
         NODE_ENV: 'production',
-        PORT: 3001,
+        PORT: 3104,
       },
       out_file: path.join(__dirname, '..', 'logs', 'reader.out.log'),
       error_file: path.join(__dirname, '..', 'logs', 'reader.err.log'),

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN" data-ui="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>书斋 · 后台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b0d0c'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='%2353ff18'%3E%E6%96%8B%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="./admin.css" />
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand">
+    <span class="mark">斋</span>
+    <b>书斋 · 后台</b>
+    <span class="tag">DATA CONSOLE</span>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="bar-act">
+    <a class="btn ghost" href="/api/status" target="_blank" rel="noreferrer">接口</a>
+    <button class="btn ghost" id="btn-theme" title="切换深浅色">◐</button>
+    <button class="btn" id="btn-refresh">刷新</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-view="books" class="on">书库 <em id="n-books">—</em></button>
+  <button data-view="cats">分类 <em id="n-cats">—</em></button>
+  <button data-view="setts">设置</button>
+  <button data-view="dups">重复 <em id="n-dups">—</em></button>
+</nav>
+
+<main>
+  <!-- ============ 书库 ============ -->
+  <section class="view on" id="view-books">
+    <div class="toolbar">
+      <input id="q" class="input" type="search" placeholder="搜索书名 / 作者 / 文件名" />
+      <select id="fcat" class="input"><option value="all">全部分类</option></select>
+      <select id="ffmt" class="input"><option value="all">全部格式</option></select>
+      <span class="grow"></span>
+      <label class="chk"><input type="checkbox" id="force" /> 重复也导入</label>
+      <button class="btn" id="btn-reid">重新识别</button>
+      <button class="btn primary" id="btn-import">导入文件</button>
+      <input type="file" id="file" multiple hidden />
+    </div>
+
+    <div class="bulk" id="bulk" hidden>
+      <b id="bulk-n">已选 0 本</b>
+      <span class="sep"></span>
+      <select id="bulk-cat" class="input"></select>
+      <button class="btn" id="bulk-move">移动到</button>
+      <button class="btn danger" id="bulk-del">删除</button>
+      <span class="grow"></span>
+      <button class="btn ghost" id="bulk-clear">取消选择</button>
+    </div>
+
+    <div class="table-wrap">
+      <table class="tbl" id="tbl-books">
+        <thead>
+          <tr>
+            <th class="c-chk"><input type="checkbox" id="chk-all" /></th>
+            <th>书名 / 作者</th>
+            <th class="c-cat">分类</th>
+            <th class="c-fmt">格式</th>
+            <th class="c-num">章节</th>
+            <th class="c-prog">进度</th>
+            <th class="c-num">大小</th>
+            <th class="c-date">导入</th>
+            <th class="c-act"></th>
+          </tr>
+        </thead>
+        <tbody id="tbody-books"></tbody>
+      </table>
+      <p class="empty" id="books-empty" hidden>没有匹配的书</p>
+    </div>
+  </section>
+
+  <!-- ============ 分类 ============ -->
+  <section class="view" id="view-cats">
+    <div class="toolbar">
+      <input id="new-cat" class="input" placeholder="新分类名称" />
+      <button class="btn primary" id="btn-add-cat">新增分类</button>
+      <span class="grow"></span>
+      <span class="hint">顺序即侧栏顺序；删除分类后，书会变成「暂未分类」，书本身不删。</span>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl cats">
+        <thead>
+          <tr><th class="c-num">#</th><th>名称</th><th class="c-num">书数</th><th class="c-act"></th></tr>
+        </thead>
+        <tbody id="tbody-cats"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ 设置 ============ -->
+  <section class="view" id="view-setts">
+    <div class="toolbar">
+      <input id="new-key" class="input" placeholder="新键名，如 siteName" />
+      <input id="new-val" class="input" placeholder="值（字符串或 JSON）" />
+      <button class="btn" id="btn-add-key">添加键</button>
+      <span class="grow"></span>
+      <button class="btn primary" id="btn-save-setts">保存全部</button>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl setts">
+        <thead>
+          <tr><th>键</th><th>值</th><th class="c-act"></th></tr>
+        </thead>
+        <tbody id="tbody-setts"></tbody>
+      </table>
+    </div>
+    <p class="hint pad">
+      站点名与图标存在 <code>settings</code> 表，随 <code>server/data</code> 一起备份。
+      图标按 128×128 PNG 入库；其它键按 JSON 保存。
+    </p>
+  </section>
+
+  <!-- ============ 重复 ============ -->
+  <section class="view" id="view-dups">
+    <div class="toolbar">
+      <span class="hint" id="dups-sum"></span>
+      <span class="grow"></span>
+      <button class="btn" id="btn-dups-refresh">重新扫描</button>
+    </div>
+    <div id="dups-list" class="dups"></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span id="foot-mode">—</span>
+  <span class="grow"></span>
+  <span>书斋 admin · 单文件无构建 · 所有写操作直接落库</span>
+</footer>
+
+<div class="toast" id="toast" hidden></div>
+
+<dialog id="modal" class="modal">
+  <form method="dialog" class="modal-in" id="modal-in"></form>
+</dialog>
+
+<script src="./admin.js"></script>
+</body>
+</html>

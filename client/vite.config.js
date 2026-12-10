@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const apiTarget = process.env.READER_API_TARGET || 'http://127.0.0.1:3001';
+const apiTarget = process.env.READER_API_TARGET || 'http://127.0.0.1:3104';
+const webPort = Number(process.env.READER_WEB_PORT) || 5104;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pdfjsRoot = path.resolve(here, 'node_modules/pdfjs-dist');
 // 版本号单一数据源：根 package.json；阶段名从预发布标识推导（1.1.1 -> STABLE）
@@ -66,6 +67,8 @@ export default defineConfig({
   },
   plugins: [vue(), pdfjsAssets()],
   server: {
+    port: webPort,
+    strictPort: false,
     proxy: {
       '/api': apiTarget,
     },

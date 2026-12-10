@@ -97,8 +97,8 @@ const form = computed(() => drafts[activeId.value] || null);
 
 function pad(n) { return String(n).padStart(2, '0'); }
 function catName(id) {
-  if (id == null || id === '') return '未分类';
-  return props.categories.find(c => String(c.id) === String(id))?.name || '未分类';
+  if (id == null || id === '') return '暂未分类';
+  return props.categories.find(c => String(c.id) === String(id))?.name || '暂未分类';
 }
 function flash(text) {
   note.value = text;
@@ -240,7 +240,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
           <label class="be-field">
             <span class="app-label">归属导航 / 哪类书</span>
             <select v-model="form.categoryId" :disabled="busy" aria-label="归属导航分类">
-              <option value="">未分类</option>
+              <option value="">暂未分类</option>
               <option v-for="c in navOptions" :key="c.id" :value="String(c.id)">{{ c.name }}</option>
             </select>
           </label>

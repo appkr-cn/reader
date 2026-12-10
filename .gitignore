@@ -11,6 +11,7 @@ tests/fixtures/
 .DS_Store
 *.log
 server/data/*.bak-*
+server/data/.dev-port
 .tmp/
 tests/_shot*.png
 tests/_shot*.mjs
@@ -20,3 +21,7 @@ tests/_shot*.mjs
 
 # 部署/打包产物（含书库快照，不入库）
 dist-deploy/
+
+# 部署配置（含服务器地址）
+deploy/app.json
+deploy/sync.config.json

@@ -250,7 +250,7 @@ async function doMove() {
   try {
     const target = moveTarget.value === '' ? null : Number(moveTarget.value);
     const name = target === null
-      ? '未分类'
+      ? '暂未分类'
       : (store.categories.find(c => c.id === target)?.name || '目标分类');
     const result = await store.batchBooks('move', selected.value, target);
     flash(`已把 ${result.moved} 本移到「${name}」`);
@@ -508,7 +508,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <span class="mb-spacer"></span>
       <div class="mb-move">
         <select v-model="moveTarget" :disabled="!selected.length || batchBusy" aria-label="选择目标分类">
-          <option value="">未分类</option>
+          <option value="">暂未分类</option>
           <option v-for="c in moveOptions" :key="c.id" :value="c.id">{{ c.name }}</option>
         </select>
         <button class="mb-btn" :disabled="!selected.length || batchBusy" @click="doMove">移动到</button>

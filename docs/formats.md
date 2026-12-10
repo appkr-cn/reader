@@ -336,7 +336,7 @@ server/data/cache/<bookId>/slides.json    PPTX 预渲染结果
 | **P3 PPT** | PPTXjs 预渲染、`SlidePane`、幻灯片目录、翻页 | ✅ 2026-11-27 |
 | **P4 扩展** | `.doc/.ppt`（LibreOffice）、MOBI/AZW3（calibre）、DOCX 原样模式、EPUB 原生排版 | ⏳ 未开始 |
 
-每阶段结束都要：`npm run build` 通过 + 隔离库（3101/5174）跑全套 e2e + 该格式真实文件手动走一遍。
+每阶段结束都要：`npm run build` 通过 + 隔离库（3102/5175）跑全套 e2e + 该格式真实文件手动走一遍。
 
 ---
 

@@ -18,6 +18,12 @@ router.put('/', (req, res) => {
   res.json({ ok: true });
 });
 
+// 删除单个键：PUT 只能新增/覆盖，删不掉的键会让后台「移除」变成假操作
+router.delete('/:key', (req, res) => {
+  const info = db.prepare('DELETE FROM settings WHERE key = ?').run(req.params.key);
+  res.json({ ok: true, removed: info.changes });
+});
+
 function parseValue(value) {
   try { return JSON.parse(value); } catch (_) { return value; }
 }

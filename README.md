@@ -97,13 +97,37 @@ npm install                     # 根目录：并发启动脚本
 npm install --prefix server     # 后端依赖（better-sqlite3 是原生模块）
 npm install --prefix client     # 前端依赖
 
-npm run dev                     # 后端 3001 + 前端 5173 一起起
+npm run dev                     # 后端 3104 + 前端 5104 一起起
+npm run dev:mock                # 同上，但后端换成内存库 + 12 本示例书
 ```
 
-打开 <http://127.0.0.1:5173/>，点右上角「导入」或底部的「本地」，选几本书进来。
+打开 <http://127.0.0.1:5104/>，点右上角「导入」或底部的「本地」，选几本书进来。
+
+开发期 **3104 只提供 `/api`**，不再托管页面——直接访问它看到的是接口索引 JSON，
+不会出现「改了代码但 3104 还是旧界面」这种误会。页面永远从 5104 进。
+
+`npm run dev:mock` 用内存 SQLite（`:memory:`）加一批示例书，写完即弃：
+不读也不写真实的 `server/data/reader.db`，适合演示、截图、调样式。
+站点名会显示「书斋 · 示例数据」，一眼能认出是假数据。
 
 生产模式：`npm run build` 之后 `npm start`，后端直接托管 `client/dist`，
-只需要访问 <http://127.0.0.1:3001/>。
+只需要访问 <http://127.0.0.1:3104/>。
+
+### 后台管理
+
+<http://127.0.0.1:3104/admin/> 是一套独立的后台界面，和阅读器前端分开：
+纯静态、无构建、无第三方依赖，跟着仓库走，开发期与生产期都能开。
+数据操作全部走同一套 `/api`，写进去就是真的落库。
+
+| 页 | 能做什么 |
+| --- | --- |
+| 书库 | 搜索 / 按分类与格式筛选、导入（可多选，重复自动跳过，或勾选「重复也导入」）、单本编辑（书名、作者、分类、推荐语、阅读进度）、查看目录并读任意章节正文、删除、多选后批量移动或删除、重新识别书名作者、拖文件进窗口直接导入 |
+| 分类 | 新增、重命名、上下移（即侧栏顺序）、删除；每行显示书数，删分类时书变「暂未分类」而不是被删 |
+| 设置 | 逐项编辑 `settings` 表（站点名、图标、阅读默认值），站点图标选图后本地裁成 128×128 PNG 再入库，支持新增键与删除键 |
+| 重复 | 按内容哈希分组的存量副本，可一键「保留最早、删除其余」 |
+
+它是给维护者用的，不是给读者用的第二套前端：没有登录，默认只监听本机，
+不要直接暴露到公网。
 
 ## 数据与配置
 
@@ -118,10 +142,12 @@ server/data/
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `PORT` | `3001` | 后端端口 |
-| `READER_DB_PATH` | `server/data/reader.db` | SQLite 文件路径 |
+| `PORT` | `3104` | 后端端口（生产由 systemd `Environment=PORT=` 注入） |
+| `READER_DB_PATH` | `server/data/reader.db` | SQLite 文件路径（`:memory:` 即内存库） |
 | `READER_DATA_DIR` | `server/data` | 上传与缓存根目录 |
-| `READER_API_TARGET` | `http://127.0.0.1:3001` | Vite 开发代理指向的后端 |
+| `READER_API_TARGET` | `http://127.0.0.1:3104` | Vite 开发代理指向的后端 |
+| `READER_SERVE_STATIC` | 开 | 设 `0` 等同 `--no-static`，只提供 API |
+| `READER_DATA_SOURCE` | `db` | 设 `mock` 等同 `--mock`，内存库 + 示例书 |
 
 备份就是拷走 `server/data/` 整个目录；站点图标存在 `settings` 表里，所以换机器只带这个目录就够了。
 
@@ -131,7 +157,7 @@ server/data/
 
 ```bash
 # 本机 / 局域网
-npm run build && npm start            # 打开 http://<本机IP>:3001/
+npm run build && npm start            # 打开 http://<本机IP>:3104/
 
 # 有 Docker 的机器
 docker compose up -d --build          # 数据落在命名卷 reader-data 的 /data
@@ -183,9 +209,11 @@ reader/
 │       ├── styles/             tokens.css（全站设计令牌）
 │       └── views/              ReaderView（书架页 / 阅读页切换）
 ├── server/                     Express + SQLite 后端
+│   ├── public/admin/           后台界面（原生 JS，无构建）
 │   └── src/
 │       ├── routes/             books / categories / settings
 │       ├── services/           格式嗅探、解析、元数据、分块、目录、文本解码
+│       ├── mock.js             --mock 用：内存库种子数据（12 本示例书）
 │       └── db.js               表结构与幂等迁移
 ├── tests/                      Playwright 回归脚本 + 样本生成
 ├── scripts/                    打包工具：package-local.mjs（桌面单机版）+ local/ 启动模板
@@ -216,6 +244,9 @@ reader/
 | `DELETE` | `/api/books/:id` | 删除书籍、原文件与解析缓存 |
 | `GET/POST/PUT/DELETE` | `/api/categories` | 分类增改删，另有 `PUT /api/categories/reorder` 排序 |
 | `GET/PUT` | `/api/settings` | 阅读设置与站点标识 |
+| `DELETE` | `/api/settings/:key` | 删除单个设置项 |
+
+后台界面 <http://127.0.0.1:3104/admin/> 就是用这套接口拼出来的，可以当作接口的活文档。
 
 ## 回归测试
 
@@ -223,17 +254,19 @@ reader/
 脚本强制要求显式指定隔离环境，不会误打生产数据。
 
 ```bash
+# 隔离环境另起一套端口（3114 / 5114），避开开发 3104 / 5104 与线上 3104
+
 # 1) 隔离后端：独立的库与数据目录
-PORT=3102 READER_DB_PATH=/tmp/reader/reader.db READER_DATA_DIR=/tmp/reader/data \
+PORT=3114 READER_DB_PATH=/tmp/reader/reader.db READER_DATA_DIR=/tmp/reader/data \
   node server/src/index.js
 
 # 2) 隔离前端：API 代理指向隔离后端
-READER_API_TARGET=http://127.0.0.1:3102 \
-  npm run dev --prefix client -- --port 5175
+READER_API_TARGET=http://127.0.0.1:3114 \
+  npm run dev --prefix client -- --port 5114
 
 # 3) 指向隔离环境跑脚本
-export READER_TEST_BASE=http://127.0.0.1:5175/
-export READER_TEST_API=http://127.0.0.1:3102/api
+export READER_TEST_BASE=http://127.0.0.1:5114/
+export READER_TEST_API=http://127.0.0.1:3114/api
 export READER_DATA_DIR=/tmp/reader/data
 
 node tests/e2e.mjs

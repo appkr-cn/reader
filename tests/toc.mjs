@@ -1,8 +1,8 @@
 // 目录结构回归：文本型用文本章节目录，图片型 PDF 用页面缩略图目录（AGENTS.md）。
 // 断言不写死章节数上界——fixed 一源页一节可达数百节，改用书自身的 chapterCount
 // 作为真实上界；也不写死「围炉夜话带文句目录」这类早期纯文本样本假设。
-// 默认打生产 3001 只读诊断；也可用 READER_TEST_API 指向隔离环境。
-const API = process.env.READER_TEST_API || 'http://127.0.0.1:3001/api';
+// 默认打本机后端 3104 只读诊断；也可用 READER_TEST_API 指向隔离环境。
+const API = process.env.READER_TEST_API || 'http://127.0.0.1:3104/api';
 let pass = 0, fail = 0;
 function check(name, ok, detail = '') {
   if (ok) { pass++; console.log(`PASS  ${name}`); }
