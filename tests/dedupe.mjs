@@ -9,8 +9,8 @@ if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
   throw new Error('必须设置 READER_TEST_BASE 与 READER_TEST_API 指向隔离测试环境');
 }
 // 本脚本会真实删除重复副本，禁止误指生产后端
-if (/127\.0\.0\.1:3001\b|localhost:3001\b/.test(process.env.READER_TEST_API)) {
-  throw new Error('判重专项会删除数据，禁止指向生产 3001');
+if (/127\.0\.0\.1:3104\b|localhost:3104\b/.test(process.env.READER_TEST_API)) {
+  throw new Error('判重专项会删除数据，禁止指向生产 3104');
 }
 const BASE = process.env.READER_TEST_BASE;
 const API = process.env.READER_TEST_API;

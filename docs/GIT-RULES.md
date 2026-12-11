@@ -136,8 +136,8 @@ node_modules/  dist/  构建产物  日志  数据库文件  上传缓存  本�
 
 - 依赖清单与锁文件：`package.json` / `package-lock.json`
 - 迁移脚本、种子数据（非生产数据）
-- 部署描述文件：`Dockerfile`、`docker-compose.yml`、`*.service`、反代配置模板
-- 示例配置：`*.example.json`（真实值的 `sync.config.json` / `app.json` 已 gitignore）
+- 部署描述文件：`*.service` systemd 单元归档母版 `_shipkit/server-setup/`
+- 配置示例：模板存母版 `_shipkit/deploy/host.example.json`；真实值 `deploy/host.json` 已 gitignore
 - 规范文档：`README`、`CHANGELOG`、`AGENTS.md`、`docs/`
 
 ### 规则
@@ -177,7 +177,7 @@ node_modules/  dist/  构建产物  日志  数据库文件  上传缓存  本�
 
 ### 自动化落地
 
-- 项目内脚本：`npm run release`（底层 `deploy/publish.mjs`）、`npm run ship` / `npm run ship:server`（底层 `deploy/sync.mjs`）。
+- 项目内脚本：`npm run release`（底层 `deploy/release.mjs`）、`npm run ship` / `npm run ship:server`（底层 `deploy/ship.mjs`）。
 - 脚本化链路：升版本 → 整理 CHANGELOG → 构建 → 提交 → 打标签 → 推送 → 部署，一条命令跑完，减少漏步。
 
 ## 9. 回滚

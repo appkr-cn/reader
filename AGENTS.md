@@ -1,5 +1,7 @@
 # AGENTS.md — 项目协作规范
 
+## 0. 一句话定位
+
 书斋 · reader：本地优先的多格式电子书书架。PDF、EPUB、DOCX、PPTX、TXT、Markdown 拖进来即统一归一成「章节 + 块模型」，目录、主题、字号、栏宽、进度记忆对所有格式一视同仁。书库就是一个 SQLite 文件，不上传、不联网、不需要账号。不做云端账号、在线同步与多端协作。
 
 典型场景：导入整理后归类、书架按分类/搜索浏览、打开续读并记住进度。
@@ -40,7 +42,7 @@
 - 地址分两种，都给了才完整：**本地开发** `http://127.0.0.1:5104`（`npm run dev`），**线上构建** `http://192.168.0.3:3104`（服务器上的正式版本）。服务没跑、或只是方案阶段，不给任何地址。
 - 改视觉必须给截图，至少日间外壳一套；跨主题改动覆盖阅读四套主题。
 - 不贴与本项目无关的链接或地址。
-- **回复末尾附当前 git 版本（提交短 hash，`git rev-parse --short HEAD`，必要时附 `package.json` 版本号）**，便于核对改动对应的代码快照。
+- **回复末尾只附当前语义化版本号（`v1.x.x`，对应 `package.json`）**，不附提交短 hash，便于核对改动对应的代码快照。
 
 ## 5. 技术栈与目录
 
@@ -50,7 +52,7 @@
 | 后端 | `server/` | Express 4 + better-sqlite3，dev 在 3104，提供 `/api` |
 | 数据 | `server/data/reader.db` | SQLite（WAL），首次启动自动建表；上传 / 缓存 / 临时目录同处 |
 | 测试 | `tests/` | playwright-core 端到端与脚本回归，浏览器走系统 Chrome/Edge |
-| 部署 | `deploy/` | 发布脚本（`publish.mjs` / `sync.mjs`）、systemd / nginx 模板、`sync.config.json`（含服务器地址，不入库） |
+| 部署 | `deploy/` | 发布脚本（`release.mjs` / `ship.mjs`）、`host.json`（含服务器地址，不入库）；systemd 单元 `reader.service` 归档母版 `_shipkit/server-setup/` |
 
 ```
 client/src/
@@ -68,8 +70,8 @@ client/src/
 npm run dev        # 日常开发：前端 5104，后端 3104（--no-static，只供 API）
 npm run build      # 构建 client/dist
 npm start          # 只在验证生产构建时用，3104 托管 dist
-npm run ship       # 构建 + 推前端产物到服务器
-npm run release    # 升版本 → 构建 → commit + tag → push → 同步服务器
+npm run ship       # 构建 + 推前端产物到服务器（不升版本、不打标签）
+npm run release    # 发版：构建通过 → 升版本 → commit + tag → push --follow-tags → 同步服务器
 ```
 
 规则：
@@ -120,8 +122,8 @@ npm run release    # 升版本 → 构建 → commit + tag → push → 同步�
 | 修缺陷、样式文案、内部重构 | PATCH |
 
 - 纯文档、测试、依赖升级不单独占版本号，随下一次一起发。
-- 打版步骤：跑回归 → 按上表定版本位 → 同步所有出现版本号的位置 → `build` → 打注解标签 `vX.Y.Z` → 推送。
-- 提交信息格式、tag 规则、CHANGELOG 写法见 `docs/GIT-RULES.md`，本文件不重复。
+- **收尾走 `npm run release`**：跑回归、过门禁 → 定版本位 → 构建通过 → 升版本 → commit + 注解标签 `vX.Y.Z` → `push --follow-tags` → 同步服务器；不手工 `git commit` / `push`。只想推产物用 `npm run ship`，连后端并重启用 `npm run ship:server`。
+- CHANGELOG 由发布脚本插入版本节，要点经 `--message` / `--notes` 传入；提交信息格式、tag 规则、CHANGELOG 写法见 `docs/GIT-RULES.md`，本文件不重复。
 - 打完版用 `grep -rn "<旧版本>"` 确认没有残留。
 
 ## 10. 部署
@@ -135,7 +137,7 @@ npm run release    # 升版本 → 构建 → commit + tag → push → 同步�
 
 ## 11. 禁止事项
 
-- 禁止提交 `dist/`、`node_modules/`、数据库文件、上传缓存、密钥与 `deploy/sync.config.json`。
+- 禁止提交 `dist/`、`node_modules/`、数据库文件、上传缓存、密钥与 `deploy/host.json`。
 - 禁止在前端组件里直接 `fetch`，统一走 `api/index.js`。
 - 禁止绕过接口直连数据库，或把业务规则复制到第二个地方。
 - 禁止在组件里写字面色值和硬编码 px 圆角。
@@ -146,13 +148,10 @@ npm run release    # 升版本 → 构建 → commit + tag → push → 同步�
 
 ## 12. 已知陷阱
 
+通用环境 / 工具陷阱（Windows 执行位、spawn npx、端口探测、PowerShell 吞变量、EBUSY、旧 dist 等）见 `AGENTS.template.md` 第 12 节，这里只记录本项目专属项。
+
 | 现象 | 原因 | 正确做法 |
 |---|---|---|
-| Windows 下 `spawn` 非 shell 找不到 npx / vite 可执行文件 | PATH 里的是 cmd 脚本，spawn 不经过命令行解析 | 用 `process.execPath` 直跑 vite 入口 JS，不 spawn npx |
-| 端口探测误判空闲、前端绑不上 | 只探测了 127.0.0.1，服务实际绑在 0.0.0.0 | 探测口径同时试 127.0.0.1 与 0.0.0.0 |
-| 含变量 / 引号的 `node -e` 查询在 PowerShell 下被吞 | PowerShell 会吃掉 `$(...)` 与 SQL 反引号 | 写成临时 `.cjs` 脚本执行，结束前清理 |
-| `Start-Process npm` 报「不是有效的 Win32 应用程序」 | npm 是 cmd 脚本，不能当可执行文件直起 | 经 `cmd /c npm run dev` 启动 |
-| 改了样式但线上没变 | 服务器跑的是旧 dist | 改完必须 `npm run ship`，核对返回的版本号 |
 | 端到端脚本误删生产书库 | 没指定隔离环境，默认打到本机后端 | 强制 `READER_TEST_API` / `READER_TEST_BASE` 指向隔离库，否则抛错退出 |
 
 ## 13. 术语

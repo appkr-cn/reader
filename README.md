@@ -12,7 +12,7 @@
 一视同仁——而不是每种文件各配一个凑合的阅读器。
 
 书库就是一个 SQLite 文件，不上传、不联网、不需要账号。整个应用一个进程一个端口，
-`npm start` 就能用，也可以塞进 Docker 挂在 NAS 或小主机上。
+`npm start` 就能用，服务器上由 systemd 守护裸 Node 进程。
 
 ![书斋一图看完：发现页、宫格版式、阅读页、书目编辑台、导航管理](docs/screenshots/00-overview.png)
 
@@ -158,18 +158,11 @@ server/data/
 ```bash
 # 本机 / 局域网
 npm run build && npm start            # 打开 http://<本机IP>:3104/
-
-# 有 Docker 的机器
-docker compose up -d --build          # 数据落在命名卷 reader-data 的 /data
 ```
 
-仓库里备好了 `Dockerfile`、`docker-compose.yml`、`deploy/nginx.conf`（含 300MB 上传与超时配置）、
-`deploy/ecosystem.config.cjs`（PM2 单实例守护）。三点必须注意：`server/data`（容器里的 `/data`）
-必须持久化；应用没有登录体系，放公网前务必在反代层加 Basic Auth 或限制内网访问；
-SQLite 单写者，只能单实例运行。
+服务器上由 systemd 守护裸 Node 进程，单元 `reader.service` 归档在母版 `_shipkit/server-setup/`。三点必须注意：`server/data` 必须持久化；应用没有登录体系，只在内网 / 受限网络访问；SQLite 单写者，只能单实例运行。
 
-完整步骤（VPS + Docker、裸 Node + PM2 + Nginx + HTTPS、内网穿透、备份迁移、常见故障）
-见 [`docs/deploy.md`](docs/deploy.md)。
+完整步骤（裸 Node + systemd、备份迁移、常见故障）见 [`docs/deploy.md`](docs/deploy.md)。
 
 ### 本地单机版（双击即用）
 
@@ -218,8 +211,7 @@ reader/
 ├── tests/                      Playwright 回归脚本 + 样本生成
 ├── scripts/                    打包工具：package-local.mjs（桌面单机版）+ local/ 启动模板
 ├── docs/                       设计系统、格式方案、PDF 渲染、元数据、排版、部署、介绍总图
-├── deploy/                     nginx.conf / PM2 配置
-├── Dockerfile                  单镜像：前端构建 + 后端 + 健康检查
+├── deploy/                     发布脚本 release.mjs / ship.mjs（systemd 单元归档母版 server-setup/）
 ├── CHANGELOG.md                版本记录与打版判定规则
 └── AGENTS.md                   项目协作规范与硬性契约
 ```

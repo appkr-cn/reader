@@ -23,5 +23,4 @@ tests/_shot*.mjs
 dist-deploy/
 
 # 部署配置（含服务器地址）
-deploy/app.json
-deploy/sync.config.json
+deploy/host.json

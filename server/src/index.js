@@ -1,5 +1,5 @@
 /**
- * 启动参数（默认全开，避免影响 Docker / PM2 / 桌面版这些直接跑 node 的部署路径）：
+ * 启动参数（默认全开，避免影响 systemd / 桌面版这些直接跑 node 的部署路径）：
  *   --no-static  只提供 /api，不托管 client/dist；开发期用它，避免打开 3104 看到旧构建
  *   --mock       内存数据库 + 示例书，不读写真实 reader.db
  * 也接受同名环境变量：READER_SERVE_STATIC=0 / READER_DATA_SOURCE=mock

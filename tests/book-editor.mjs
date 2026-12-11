@@ -10,8 +10,8 @@ if (!process.env.READER_TEST_BASE || !process.env.READER_TEST_API) {
 }
 const BASE = process.env.READER_TEST_BASE;
 const API = process.env.READER_TEST_API;
-// 硬防护：本脚本会改书名/作者，绝不能打到生产（3001 后端 / 5173 前端）
-if (/127\.0\.0\.1:(3001|5173)\b/.test(BASE) || /:3001\b/.test(API)) {
+// 硬防护：本脚本会改书名/作者，绝不能打到生产（3104 后端 / 5104 前端）
+if (/127\.0\.0\.1:(3104|5104)\b/.test(BASE) || /:3104\b/.test(API)) {
   throw new Error(`禁止指向生产环境：BASE=${BASE} API=${API}`);
 }
 const CAT = '编辑台测试分类';
