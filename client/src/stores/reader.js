@@ -1,6 +1,9 @@
 import { defineStore } from 'pinia';
 import { api } from '../api';
 
+// 虚拟导航入口：收纳 categoryId 为 NULL 的未归类书，不在后端分类表落记录
+const UNCATEGORIZED = { id: -1, name: '暂未分类' };
+
 const DEFAULT_SETTINGS = {
   theme: 'eyeCare',
   // 正文文字搭配 V2：serif 宋体 / sans 黑体 / kai 楷体（见 docs/typography.md）
@@ -49,9 +52,11 @@ export const useReaderStore = defineStore('reader', {
 
   getters: {
     activeCategoryId: (s) => s._activeCategory ?? 1,
+    uncategorized: () => UNCATEGORIZED,
     visibleBooks(state) {
       const id = state._activeCategory ?? 1;
       if (!id || id === 1) return state.books;
+      if (id === UNCATEGORIZED.id) return state.books.filter((b) => b.categoryId == null);
       return state.books.filter((b) => b.categoryId === id);
     },
     // 书架页（宫格 / 发现）是否展示

@@ -68,14 +68,16 @@ const current = computed(() => books.value[index.value] || null);
 
 const activeCategory = computed(() => store.categories.find(c => c.id === store.activeCategoryId));
 const categoryTitle = computed(() => {
+  if (store.activeCategoryId === store.uncategorized.id) return store.uncategorized.name;
   if (store.activeCategoryId === 1 || !activeCategory.value) return '全部书籍';
   return activeCategory.value.name;
 });
 
 // 书目编辑台的范围：发现主页 = 全部书单；某个导航分类内 = 该目录下的书单
-const editorScopeCategoryId = computed(() =>
-  store.homeNav || store.activeCategoryId === 1 ? null : store.activeCategoryId
-);
+const editorScopeCategoryId = computed(() => {
+  if (store.homeNav || store.activeCategoryId === 1) return null;
+  return store.activeCategoryId === store.uncategorized.id ? store.uncategorized.id : store.activeCategoryId;
+});
 const editorScopeName = computed(() =>
   editorScopeCategoryId.value == null ? '全部书单' : categoryTitle.value
 );
@@ -136,9 +138,10 @@ function pickFile() { fileInput.value?.click(); }
 // 批量导入：一次可多选，选中后「先整理、不解析」——把 File 列表交给整理台，
 // 用户在里面逐本填书名 / 作者 / 归属导航 / 推荐语，确认后才 emit 给父级批量入库。
 const organizeFiles = ref([]);
-const defaultCategoryId = computed(() =>
-  store.homeNav || store.activeCategoryId === 1 ? null : store.activeCategoryId
-);
+const defaultCategoryId = computed(() => {
+  if (store.homeNav || store.activeCategoryId === 1) return null;
+  return store.activeCategoryId === store.uncategorized.id ? null : store.activeCategoryId;
+});
 function onFile(e) {
   const files = Array.from(e.target.files || []);
   e.target.value = '';

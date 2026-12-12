@@ -25,10 +25,14 @@ function newestFirst(list) {
    打开时对范围内的 id 做一次快照，编辑台里改了「归属导航」也不会让行突然消失，
    关闭重开才按新分类重新计算。从搜索结果行进来时，把目标书补进快照，
    保证「点哪本编辑哪本」不会被范围过滤掉。 */
+const UNCATEGORIZED_ID = -1;
 const scopeIds = (() => {
   if (props.scopeCategoryId == null) return null;
+  const match = (b) => props.scopeCategoryId === UNCATEGORIZED_ID
+    ? b.categoryId == null
+    : b.categoryId === props.scopeCategoryId;
   const set = new Set(
-    props.books.filter(b => b.categoryId === props.scopeCategoryId).map(b => b.id)
+    props.books.filter(match).map(b => b.id)
   );
   if (props.initialId) set.add(props.initialId);
   return set;

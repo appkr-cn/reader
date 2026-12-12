@@ -4,10 +4,10 @@ import NavManager from './NavManager.vue';
 import { useReaderStore } from '../stores/reader';
 
 const store = useReaderStore();
+const uncategorized = store.uncategorized;
 
-// 版本号与阶段由 vite.config.js 从根 package.json 注入，避免多处硬编码
+// 版本号由 vite.config.js 从根 package.json 注入，避免多处硬编码
 const APP_VERSION = __APP_VERSION__;
-const APP_STAGE = __APP_STAGE__;
 
 const props = defineProps({
   categories: { type: Array, required: true },
@@ -167,6 +167,24 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
         </button>
       </template>
 
+      <!-- 虚拟入口：categoryId 为 NULL 的未归类书，排在正式分类末尾，不落后端记录 -->
+      <button
+        class="cat-item"
+        :class="{ active: uncategorized.id === activeId && !discoverActive, 'icon-mode': collapsed }"
+        :title="collapsed ? undefined : uncategorized.name"
+        @click="emit('select', uncategorized.id)"
+        @mouseenter="showTip($event, uncategorized.name)"
+        @mouseleave="hideTip"
+      >
+        <span v-if="!collapsed" class="cat-no">{{ pad(categories.length + 1) }}</span>
+        <span v-if="!collapsed" class="cat-name">{{ uncategorized.name }}</span>
+        <span v-else class="cat-icon-wrap">
+          <svg class="cat-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 6h14M5 12h14M5 18h9" />
+          </svg>
+        </span>
+      </button>
+
       <!-- 折叠态的新建 / 管理入口：与图标同排，无分隔线 -->
       <button
         v-if="collapsed"
@@ -237,7 +255,6 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
     </div>
 
     <div v-if="!collapsed" class="side-version" :title="'书斋 ' + APP_VERSION">
-      <span class="ver-stage">{{ APP_STAGE }}</span>
       <span class="ver-num">v{{ APP_VERSION }}</span>
     </div>
   </aside>
@@ -522,7 +539,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
   border-color: var(--app-ink) !important;
 }
 
-/* 版本徽标：阶段 + 语义化版本号，折叠态隐藏 */
+/* 版本徽标：语义化版本号，折叠态隐藏 */
 .side-version {
   display: flex;
   align-items: center;
@@ -533,13 +550,6 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
   letter-spacing: 0.04em;
   color: var(--app-dim);
   white-space: nowrap;
-}
-.ver-stage {
-  padding: 2px 5px;
-  background: var(--app-accent-soft);
-  color: var(--app-accent-strong);
-  font-size: var(--app-fs-micro);
-  letter-spacing: 0.1em;
 }
 .ver-num { overflow: hidden; text-overflow: ellipsis; }
 
