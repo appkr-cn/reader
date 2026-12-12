@@ -1,12 +1,15 @@
 #!/usr/bin/env node
-// 一条命令发布：门禁 → tag 查重 → 构建 → 升版本 → 提交并推 GitHub → 构建产物同步服务器
-//   npm run release                          默认：patch 升版本，推 GitHub，同步前端到服务器
-//   npm run release -- --major / --minor     升 major / minor 版本位
+// 一条命令发布：门禁 → tag 查重 → 构建 → 升版本 → 提交并推 GitHub → 产物同步服务器
+//   npm run release                          自动判定版本位（patch / minor），推 GitHub，同步前端
+//   npm run release -- --major / --minor     显式指定 major / minor（覆盖自动判定）
+//   npm run release -- --bump patch|minor|major  显式指定版本位（最高优先）
+//   npm run release -- --no-auto              关闭自动判定，默认 patch
 //   npm run release -- --server               连后端一起同步并重启服务
 //   npm run release -- --no-ship              只推 GitHub，不动服务器
 //   npm run release -- --no-bump              不升版本（只提交推送）
 //   npm run release -- --dry-run              只打印将执行的动作
-//   npm run release -- --message "改了首页两列"   写进 CHANGELOG 与提交信息
+//   npm run release -- --message "要点"       写进提交信息与 CHANGELOG 备注
+// 说明：自动判定只授予 patch / minor；检测到破坏性变更（BREAKING CHANGE / 前缀 !）会中止，需人工 --major。
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,9 +17,42 @@ import { spawnSync } from 'node:child_process';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
+const CATS = ['新增', '调整', '修复', '移除'];
+
+// 把「未发布」段累积的条目冻结进新版本节，并入本次 --notes 后清空暂存段
+function freezeChangelog(version, note) {
+  const cl = path.join(ROOT, 'CHANGELOG.md');
+  if (!fs.existsSync(cl)) return;
+  let lines = fs.readFileSync(cl, 'utf8').split('\n');
+  const collected = Object.fromEntries(CATS.map((c) => [c, []]));
+  const urIdx = lines.findIndex((l) => l.trim() === '## 未发布');
+  if (urIdx >= 0) {
+    const nextIdx = lines.findIndex((l, i) => i > urIdx && /^## /.test(l));
+    const end = nextIdx < 0 ? lines.length : nextIdx;
+    let cur = '';
+    for (let i = urIdx + 1; i < end; i++) {
+      const head = lines[i].trim().match(/^### (.+)$/);
+      if (head) {
+        cur = CATS.includes(head[1]) ? head[1] : '';
+        continue;
+      }
+      const item = lines[i].trim().match(/^- (.+)$/);
+      if (item && cur) collected[cur].push(item[1]);
+    }
+    lines.splice(urIdx, end - urIdx);
+  }
+  if (note && !collected['调整'].includes(note)) collected['调整'].push(note);
+
+  const sections = CATS.filter((c) => collected[c].length)
+    .map((c) => `### ${c}\n\n${collected[c].map((x) => `- ${x}`).join('\n')}`)
+    .join('\n\n');
+  const entry = `## v${version} — ${today()}\n\n${sections}\n`;
+  const text = lines.join('\n');
+  fs.writeFileSync(cl, text.replace(/^(# 变更记录\n\n)/, `$1${entry}\n`));
+}
 
 function flag(name) {
-  return args.indexOf(`--${name}`) >= 0;
+  return args.includes(`--${name}`);
 }
 function value(name, fallback = '') {
   const i = args.indexOf(`--${name}`);
@@ -27,13 +63,32 @@ const DRY = flag('dry-run');
 const NO_BUMP = flag('no-bump');
 const NO_SHIP = flag('no-ship');
 const WITH_SERVER = flag('server');
-const BUMP = flag('major') ? 'major' : flag('minor') ? 'minor' : 'patch';
 const MESSAGE = value('message', '日常更新');
 const NOTES = value('notes', MESSAGE);
 
 function die(msg) {
   console.error(`\n✘ ${msg}\n`);
   process.exit(1);
+}
+
+// 版本位优先级：--bump > --major/--minor > 自动判定 > 兜底 patch；--no-auto 关闭自动判定
+let BUMP = 'patch';
+let bumpReasons = [];
+if (NO_BUMP) {
+  BUMP = 'patch';
+} else if (['patch', 'minor', 'major'].includes(value('bump'))) {
+  BUMP = value('bump');
+} else if (flag('major')) {
+  BUMP = 'major';
+} else if (flag('minor')) {
+  BUMP = 'minor';
+} else if (!flag('no-auto')) {
+  const inf = inferBump(collectSignals());
+  if (inf.breaking.length) {
+    die(`检测到破坏性变更信号：\n  - ${inf.breaking.join('\n  - ')}\n自动判定不授予 major；确认破坏性变更后重跑：npm run release -- --major`);
+  }
+  BUMP = inf.level === 1 ? 'minor' : 'patch';
+  bumpReasons = inf.reasons;
 }
 
 function git(argv, opts = {}) {
@@ -55,16 +110,85 @@ function bumpVersion(v, kind) {
   return `${maj}.${min}.${patch + 1}`;
 }
 
+// 采集自动判定信号：领先远端的提交前缀、未发布段分类、改动路径
+function collectSignals() {
+  const signals = { commits: [], changelogCats: [], paths: [] };
+  const ahead = spawnSync('git', ['log', 'origin/main..HEAD', '--pretty=format:%s'], { cwd: ROOT, encoding: 'utf8' });
+  const logSrc = ahead.status === 0 && ahead.stdout.trim()
+    ? ahead.stdout
+    : (spawnSync('git', ['log', '-10', '--pretty=format:%s'], { cwd: ROOT, encoding: 'utf8' }).stdout || '');
+  signals.commits = logSrc.trim().split('\n').filter(Boolean);
+
+  const diff = spawnSync('git', ['diff', '--name-only', 'origin/main..HEAD'], { cwd: ROOT, encoding: 'utf8' });
+  const pathSrc = diff.status === 0 ? diff.stdout : '';
+  const st = spawnSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' });
+  const working = (st.stdout || '').split('\n').map((l) => l.slice(3)).filter(Boolean);
+  signals.paths = [...pathSrc.trim().split('\n'), ...working].filter(Boolean);
+
+  const cl = path.join(ROOT, 'CHANGELOG.md');
+  if (fs.existsSync(cl)) {
+    const lines = fs.readFileSync(cl, 'utf8').split('\n');
+    const urIdx = lines.findIndex((l) => l.trim() === '## 未发布');
+    if (urIdx >= 0) {
+      const nextIdx = lines.findIndex((l, i) => i > urIdx && /^## /.test(l));
+      const end = nextIdx < 0 ? lines.length : nextIdx;
+      let cur = '';
+      for (let i = urIdx + 1; i < end; i++) {
+        const head = lines[i].trim().match(/^### (.+)$/);
+        if (head) { cur = head[1]; continue; }
+        if (lines[i].trim().startsWith('- ') && cur && !signals.changelogCats.includes(cur)) {
+          signals.changelogCats.push(cur);
+        }
+      }
+    }
+  }
+  return signals;
+}
+
+// 按信号归位：level 0=patch、1=minor；破坏性信号单独列出，不自动授予 major
+function inferBump(signals) {
+  let level = 0;
+  const reasons = [];
+  const breaking = [];
+  const PREFIX_LEVEL = { feat: 1, fix: 0, refactor: 0, style: 0, chore: 0, docs: 0, test: 0 };
+
+  for (const msg of signals.commits) {
+    const head = msg.match(/^(\w+)(!?)?:/);
+    const type = head ? head[1] : '';
+    const brief = msg.replace(/^\w+(!)?:\s*/, '');
+    if (/BREAKING CHANGE/.test(msg) || (head && head[2] === '!')) breaking.push(msg);
+    if (PREFIX_LEVEL[type] !== undefined) {
+      if (PREFIX_LEVEL[type] === 1) { level = 1; reasons.push(`feat 新功能：${brief}`); }
+      else reasons.push(`${type}：${brief}`);
+    }
+  }
+  for (const cat of signals.changelogCats) {
+    if (cat === '新增') { level = 1; reasons.push('未发布段含「新增」'); }
+    else if (cat === '移除') { level = 1; reasons.push('未发布段含「移除」'); }
+    else if (cat === '修复') reasons.push('未发布段含「修复」');
+    else reasons.push('未发布段含「调整」');
+  }
+  const serverApi = signals.paths.filter((p) => /^server\/src/.test(p));
+  if (serverApi.length) reasons.push(`后端接口改动 ${serverApi.length} 个文件`);
+
+  return { level, reasons, breaking };
+}
+
 console.log('==> 检查工作区');
 const dirty = git(['status', '--porcelain']);
 if (!dirty) {
   console.log('    没有待提交的改动');
-}
-if (dirty) {
+} else {
   const lines = dirty.split('\n');
   console.log(`    ${lines.length} 个文件有改动：`);
   for (const l of lines.slice(0, 12)) console.log(`      ${l}`);
   if (lines.length > 12) console.log(`      … 还有 ${lines.length - 12} 个`);
+}
+
+if (!NO_BUMP && bumpReasons.length) {
+  console.log('==> 自动判定版本位');
+  console.log(`    判定：${BUMP}（${BUMP === 'minor' ? '新功能 / 移除，向后兼容' : '兼容小修'}）`);
+  for (const r of bumpReasons) console.log(`      · ${r}`);
 }
 
 const oldVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -112,25 +236,7 @@ if (!NO_BUMP && !DRY) {
     fs.writeFileSync(full, txt.replace(/"version": "[^"]+"/, `"version": "${version}"`));
   }
 
-  const cl = path.join(ROOT, 'CHANGELOG.md');
-  if (fs.existsSync(cl)) {
-    const text = fs.readFileSync(cl, 'utf8');
-    const entryBody = `### 调整\n- ${NOTES}`;
-    // 冻结顶部「未发布」段为新版本节，并在顶部新开空的未发布段
-    const headerMatch = text.match(/^([\s\S]*?)(?=## \[未发布\])/);
-    if (headerMatch) {
-      const header = headerMatch[1];
-      const rest = text.slice(header.length);
-      const m = rest.match(/## \[未发布\]\n([\s\S]*?)(?=\n## |$)/);
-      const body = m ? m[1].trim() : '';
-      const entry = `## v${version} — ${today()}\n\n${body || entryBody}\n`;
-      const after = m ? rest.slice(m[0].length) : '';
-      fs.writeFileSync(cl, `${header}## [未发布]\n\n${entry}${after}`);
-    } else {
-      const entry = `## v${version} — ${today()}\n\n${entryBody}\n`;
-      fs.writeFileSync(cl, text.replace(/^(# 变更记录\n\n)/, `$1${entry}\n`));
-    }
-  }
+  freezeChangelog(version, NOTES);
 }
 if (!NO_BUMP && DRY) {
   console.log(`==> [dry-run] 将升版本到 ${version}（${BUMP}）`);
@@ -141,7 +247,8 @@ if (!NO_BUMP || dirty) {
   if (DRY) {
     console.log(`    [dry-run] git add -A && git commit -m "release: ${tagName}" && git tag -a ${tagName} && git push origin HEAD --follow-tags`);
   } else {
-    if (dirty) {
+    // 升版本后版本号 / CHANGELOG 已落盘，必须纳入提交；仅 --no-bump 且工作区干净时才跳过
+    if (dirty || !NO_BUMP) {
       git(['add', '-A']);
       git(['commit', '-m', `release: ${tagName}`, '-m', NOTES]);
     }

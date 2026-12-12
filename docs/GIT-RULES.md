@@ -10,7 +10,7 @@ reader 仓库的分支、提交、版本、标签、CHANGELOG 与回滚约定。
 | 2 | 提交信息语言 | `type` 固定英文枚举，`scope` 可选，`subject` 中文 |
 | 3 | 版本号唯一数据源 | 根 `package.json` |
 | 4 | 多包版本 | 全仓统一：根 + `client/package.json` + `server/package.json`，由发版脚本自动同步 |
-| 5 | CHANGELOG | 顶部保留 `## [未发布]` 段，分类用中文（新增 / 调整 / 修复 / 移除 / 废弃 / 安全） |
+| 5 | CHANGELOG | 顶部保留 `## 未发布` 段，分类用中文（新增 / 调整 / 修复 / 移除） |
 | 6 | 合并策略 | 个人项目直提主干；临时分支用 `squash merge`，合并后删除源分支 |
 
 ## 1. 分支
@@ -82,6 +82,18 @@ feat(books): 导入时自动识别书名与作者
 - 版本位只由改动性质决定，不为挤进某个号段人为压低或抬高。
 - 预发布用 `1.2.0-beta.1`、`1.2.0-rc.2`。
 
+### 自动判定（release 不传版本位参数时）
+
+信号采集：领先远端的提交前缀、CHANGELOG 未发布段分类、改动路径。归位规则：
+
+| 信号 | 归位 |
+|---|---|
+| `feat:` 提交、未发布段含「新增」/「移除」 | MINOR |
+| `fix:` / `refactor:` / `style:` / `chore:` / `docs:` / `test:`、未发布段含「修复」/「调整」 | PATCH |
+
+- **MAJOR 不自动授予**：命中 `BREAKING CHANGE` 或提交前缀带 `!` 时脚本直接中止，需人工确认后显式 `--major`。
+- 版本位覆盖优先级：`--bump patch|minor|major`（最高）> `--major` / `--minor` > 自动判定 > 兜底 PATCH；`--no-auto` 关闭自动判定，默认 PATCH。
+
 ## 4. 标签（tag）
 
 ### 什么时候打
@@ -91,8 +103,9 @@ tag 只跟版本走，不跟提交走：
 - 一个版本做完、自测通过、版本号已升（正常发版）。
 - release 发版顺带部署时，那条发版提交带 tag，作为回滚基准点。
 - 需要交付一个确定版本：对方能凭 tag 拿到一模一样的代码。
+- push 快照交付时复用当前版本号 tag（已存在则跳过打标签），用于把改动落到 GitHub 但不归档版本。
 
-以下不打：日常提交、WIP、纯重构、只改文档、没验证过的代码；**ship（只同步产物、不升版本）也不打 tag**，版本标签只随 release 产生。
+以下不打：日常本地提交、WIP、纯重构、只改文档、没验证过的代码；**ship（只同步产物、不升版本）也不打 tag**。
 
 ### 命名与落点
 
@@ -120,9 +133,9 @@ tag 只跟版本走，不跟提交走：
 ```
 
 - 每个版本一节，新的在上、旧的在下；标题固定 `## vX.Y.Z — YYYY-MM-DD`（全角破折号前后各一个空格），新版本插在文件顶部。
-- 段落固定用：`新增` / `调整` / `修复` / `移除` / `废弃` / `安全`，空段不写。
+- 段落固定用：`新增` / `调整` / `修复` / `移除`，空段不写。
 - 条目写「改了什么 + 对使用者的影响」，能带数值就带（改前 → 改后）。
-- 纯内部重构、依赖升级、测试增补不必逐条记；顶部保留 `## [未发布]` 段，发版时整理成新版本一节，再新开空段。
+- 纯内部重构、依赖升级、测试增补不必逐条记；顶部保留 `## 未发布` 段，日常要点由 `push` 暂存进去，`release` 发版时整理成新版本一节并清空暂存段。
 
 ## 6. 该入库 / 不入库
 
@@ -157,24 +170,25 @@ node_modules/  dist/  构建产物  日志  数据库文件  上传缓存  本�
 
 ## 8. 发版流程
 
-### 两类操作，不要混用
+### 三类操作，不要混用
 
-- **日常提交（助手自动）**：自测通过后 `git add -A && git commit -m "…"`；**不升版本、不打 tag、不 push**。日常只在本地留提交，不推 GitHub 远端。
-- **ship（只部署，助手自动收尾）**：commit 后跑 `npm run ship`（改后端用 `npm run ship:server`），只把本机构建产物同步到服务器，**不升版本号、不打标签、不动 Git**；日常部署产物走这条。
-- **release（用户手动，助手不碰）**：对外交付确定版本。升版本号 + 冻结 CHANGELOG + `release: vX.Y.Z` 提交 + 注解标签 + `--follow-tags` 推送 + 同步产物；版本位判定、CHANGELOG 冻结、打 tag、推送全部由用户手动执行，助手不跑 `npm run release`，也不替用户升版本、打标签或推送远端。
+- **`npm run release`（归档确定版本，用户手动）**：版本位判定（默认自动 patch/minor，破坏性需显式 `--major`）→ 构建 → 升版本 → 冻结 CHANGELOG → `release: vX.Y.Z` 提交 + 注解标签 → `push --follow-tags` → 同步服务器；不手工 `git commit` / `git push`。
+- **`npm run push`（快照交付，用户确认）**：不升版本、不开版本节；构建通过 → 要点记入 CHANGELOG 未发布段 → `chore:` 提交 + 当前版本号 tag（已存在则跳过）→ `push --follow-tags` → 调 `ship` 同步服务器；用于把改动落到 GitHub 但不归档版本的日常交付。
+- **`npm run ship`（只推产物，助手收尾）**：只把本机构建产物同步到服务器，不升版本、不打标签、不动 Git；连后端并重启用 `npm run ship:server`。
 
 ### 触发口径
 
 - **release（含升版本、冻结 CHANGELOG、打 tag、推送远端）由用户手动执行，助手不自动跑。** 助手不主动发版、不替用户归档确定版本。
-- **日常提交与 ship 是助手的收尾默认动作**：自测通过后本地 commit、收尾 ship 推产物；不推 GitHub 远端。
+- **push（提交 + 打当前版本 tag + 推送远端）须用户明确确认后执行**，不擅自把本地改动推到 GitHub。
+- **ship 是助手的收尾默认动作**：自测通过后收尾 ship 推产物；不升版本、不动 Git、不推远端。
 - 未发版前，未发布改动可在本地累积提交；不为了「收口」擅自 push 或打 tag。
 
 ### release 固定步骤（用户手动执行，顺序固定，不漏步；助手不代跑）
 
 1. 主干干净，构建与主流程冒烟通过。
-2. 按第 3 节判定变动大小，选定版本位。
+2. 按第 3 节判定变动大小，选定版本位（不传则自动判定，破坏性变更拦截）。
 3. 升版本号（单一数据源；脚本自动同步根 + client + server）。
-4. 整理 CHANGELOG（脚本不代写条目）。
+4. 冻结 CHANGELOG（把未发布段条目并入新版本节并清空暂存段）。
 5. 构建 + 冒烟验证。
 6. 提交：`release: vX.Y.Z`，提交里同时包含版本号与 CHANGELOG 改动。
 7. 打注解式标签：`git tag -a vX.Y.Z -m "<要点>"`。
@@ -184,8 +198,11 @@ node_modules/  dist/  构建产物  日志  数据库文件  上传缓存  本�
 
 ### 自动化落地
 
-- 项目内脚本：`npm run release`（底层 `deploy/release.mjs`，**用户手动触发**）、`npm run ship` / `npm run ship:server`（底层 `deploy/ship.mjs`，助手收尾跑）。
-- release 链路：升版本 → 整理 CHANGELOG → 构建 → 提交 → 打标签 → 推送 → 部署，一条命令跑完，减少漏步；仅在用户手动执行 release 时使用。
+- 项目内脚本：`npm run release`（底层 `deploy/release.mjs`，**用户手动触发**）、`npm run push`（底层 `deploy/push.mjs`，快照交付）、`npm run ship` / `npm run ship:server`（底层 `deploy/ship.mjs`，助手收尾跑）。
+- release 链路：版本位判定 → 冻结 CHANGELOG → 构建 → 提交 → 打标签 → 推送 → 部署，一条命令跑完，减少漏步；仅在用户手动执行 release 时使用。
+- 脚本选项：
+  - `release`：`--bump patch|minor|major`、`--major`、`--minor`、`--no-auto`、`--server`、`--no-ship`、`--no-bump`、`--dry-run`、`--message` / `--notes`。
+  - `push`：`--server`、`--no-ship`、`--dry-run`、`--message` / `--notes`、`--category 新增|调整|修复|移除`。
 
 ## 9. 回滚
 

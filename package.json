@@ -10,6 +10,7 @@
     "dev:mock": "concurrently -k -n server,client -c cyan,green \"npm:dev:mock --prefix server\" \"npm:dev --prefix client\"",
     "ship": "npm run build && node deploy/ship.mjs",
     "ship:server": "npm run build && node deploy/ship.mjs --server --restart",
+    "push": "node deploy/push.mjs",
     "release": "node deploy/release.mjs"
   },
   "devDependencies": {
