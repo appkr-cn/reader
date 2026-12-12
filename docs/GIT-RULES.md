@@ -136,8 +136,8 @@ node_modules/  dist/  构建产物  日志  数据库文件  上传缓存  本�
 
 - 依赖清单与锁文件：`package.json` / `package-lock.json`
 - 迁移脚本、种子数据（非生产数据）
-- 部署描述文件：`*.service` systemd 单元归档母版 `_shipkit/server-setup/`
-- 配置示例：模板存母版 `_shipkit/deploy/host.example.json`；真实值 `deploy/host.json` 已 gitignore
+- 部署描述文件：`*.service` systemd 单元归档、`deploy/*.mjs` 发布脚本、反代配置模板
+- 配置示例：`deploy/host.example.json` 入库作模板；真实值 `deploy/host.json`（含服务器地址）已 gitignore，不入库
 - 规范文档：`README`、`CHANGELOG`、`AGENTS.md`、`docs/`
 
 ### 规则
@@ -159,10 +159,17 @@ node_modules/  dist/  构建产物  日志  数据库文件  上传缓存  本�
 
 ### 两类操作，不要混用
 
-- **release（发版）**：对外交付确定版本。升版本号 + 构建 + `release: vX.Y.Z` 提交 + 注解标签 + `--follow-tags` 推送 + 同步产物；按变动大小选 `--major` / `--minor`，默认 patch。
-- **ship（只部署）**：只把本机构建产物同步到服务器，**不升版本号、不打标签**；日常部署产物走这条。
+- **日常提交（助手自动）**：自测通过后 `git add -A && git commit -m "…"`；**不升版本、不打 tag、不 push**。日常只在本地留提交，不推 GitHub 远端。
+- **ship（只部署，助手自动收尾）**：commit 后跑 `npm run ship`（改后端用 `npm run ship:server`），只把本机构建产物同步到服务器，**不升版本号、不打标签、不动 Git**；日常部署产物走这条。
+- **release（用户手动，助手不碰）**：对外交付确定版本。升版本号 + 冻结 CHANGELOG + `release: vX.Y.Z` 提交 + 注解标签 + `--follow-tags` 推送 + 同步产物；版本位判定、CHANGELOG 冻结、打 tag、推送全部由用户手动执行，助手不跑 `npm run release`，也不替用户升版本、打标签或推送远端。
 
-### release 固定步骤（顺序固定，不漏步）
+### 触发口径
+
+- **release（含升版本、冻结 CHANGELOG、打 tag、推送远端）由用户手动执行，助手不自动跑。** 助手不主动发版、不替用户归档确定版本。
+- **日常提交与 ship 是助手的收尾默认动作**：自测通过后本地 commit、收尾 ship 推产物；不推 GitHub 远端。
+- 未发版前，未发布改动可在本地累积提交；不为了「收口」擅自 push 或打 tag。
+
+### release 固定步骤（用户手动执行，顺序固定，不漏步；助手不代跑）
 
 1. 主干干净，构建与主流程冒烟通过。
 2. 按第 3 节判定变动大小，选定版本位。
@@ -177,8 +184,8 @@ node_modules/  dist/  构建产物  日志  数据库文件  上传缓存  本�
 
 ### 自动化落地
 
-- 项目内脚本：`npm run release`（底层 `deploy/release.mjs`）、`npm run ship` / `npm run ship:server`（底层 `deploy/ship.mjs`）。
-- 脚本化链路：升版本 → 整理 CHANGELOG → 构建 → 提交 → 打标签 → 推送 → 部署，一条命令跑完，减少漏步。
+- 项目内脚本：`npm run release`（底层 `deploy/release.mjs`，**用户手动触发**）、`npm run ship` / `npm run ship:server`（底层 `deploy/ship.mjs`，助手收尾跑）。
+- release 链路：升版本 → 整理 CHANGELOG → 构建 → 提交 → 打标签 → 推送 → 部署，一条命令跑完，减少漏步；仅在用户手动执行 release 时使用。
 
 ## 9. 回滚
 

@@ -77,6 +77,19 @@ if (!NO_BUMP && !DRY) {
   if (exists.status === 0) die(`tag ${tagName} 已存在，请勿重复发版；需要变更请用更高版本位`);
 }
 
+// 同日发版门禁：今天已打过 tag 时，日常小改走 npm run ship（只推产物、不打 tag）
+// 目的：避免一天堆多个 patch tag，让 tag 回归“里程碑”语义；确需当天二次发版加 --force
+if (!NO_BUMP && !DRY && !flag('force')) {
+  const last = spawnSync('git', ['describe', '--tags', '--abbrev=0'], { cwd: ROOT, encoding: 'utf8' });
+  if (last.status === 0 && last.stdout.trim()) {
+    const lastTag = last.stdout.trim();
+    const when = spawnSync('git', ['log', '-1', '--format=%cs', lastTag], { cwd: ROOT, encoding: 'utf8' });
+    if (when.status === 0 && when.stdout.trim() === today()) {
+      die(`今天已发过 ${lastTag}；日常小改请用 npm run ship（只推产物、不打 tag），确需当天再发版加 --force`);
+    }
+  }
+}
+
 console.log('==> 构建前端');
 if (DRY) {
   console.log('    [dry-run] npm run build');

@@ -52,7 +52,7 @@
 | 后端 | `server/` | Express 4 + better-sqlite3，dev 在 3104，提供 `/api` |
 | 数据 | `server/data/reader.db` | SQLite（WAL），首次启动自动建表；上传 / 缓存 / 临时目录同处 |
 | 测试 | `tests/` | playwright-core 端到端与脚本回归，浏览器走系统 Chrome/Edge |
-| 部署 | `deploy/` | 发布脚本（`release.mjs` / `ship.mjs`）、`host.json`（含服务器地址，不入库）；systemd 单元 `reader.service` 归档母版 `_shipkit/server-setup/` |
+| 部署 | `deploy/` | 发布脚本（`release.mjs` / `ship.mjs`）、配置模板 `host.example.json`、私有 `host.json`（含服务器地址，不入库）；systemd 单元 `reader.service` 由服务器权威维护 |
 
 ```
 client/src/
@@ -70,8 +70,8 @@ client/src/
 npm run dev        # 日常开发：前端 5104，后端 3104（--no-static，只供 API）
 npm run build      # 构建 client/dist
 npm start          # 只在验证生产构建时用，3104 托管 dist
-npm run ship       # 构建 + 推前端产物到服务器（不升版本、不打标签）
-npm run release    # 发版：构建通过 → 升版本 → commit + tag → push --follow-tags → 同步服务器
+npm run ship       # 收尾：构建 + 推前端产物到服务器（不升版本、不打标签、不动 Git）
+npm run release    # 发版（用户手动）：升版本 → commit + tag → push --follow-tags → 同步服务器
 ```
 
 规则：
@@ -103,14 +103,26 @@ npm run release    # 发版：构建通过 → 升版本 → commit + tag → pu
 
 ## 8. 测试与回归
 
+- **改代码后的收尾自测固定顺序**：`npm run build` 构建通过 → 接口冒烟（`/api/status`、分类、书目列表）→ 端到端 `tests/e2e.mjs`（隔离环境，不打生产库）→ 三主题截图核对视觉无回退。
 - 新增功能必须补测试；修 bug 必须补一个能复现它的用例。
 - 测试分层：脚本回归（`tests/documents.mjs`、`formats.mjs`、`dedupe.mjs` 等）+ 端到端（`tests/e2e.mjs` 及各交互脚本）；主流程至少一条端到端。
 - 测试环境隔离：独立端口、独立数据库文件、独立上传目录；端到端必须显式指定 `READER_TEST_API` / `READER_TEST_BASE`，未指定直接抛错，禁止默认指向生产库。
 - 浏览器路径用系统探测（Chrome / Edge），可用 `READER_BROWSER` 覆盖；探测不到就报错退出，不在脚本里写死本机浏览器路径。
 - 全套回归前先清空隔离库，否则空态断言会超时。
 - 断言不写死具体文案、具体条数上界，用结构特征与状态判断。
+- 视觉变动优先脚本层无头浏览器出图核对，不依赖虚拟桌面；有视觉改动必须附截图。
 
 ## 9. 版本与发布
+
+### 固定收尾链路
+
+改代码 → 自测（见第 8 节）→ 日常提交 → 收尾 ship 推服务器；release 完全由用户手动执行。
+
+1. **日常提交（助手自动）**：自测通过后，助手正常 `git add -A && git commit -m "…"`；**不升版本、不打 tag、不 push**。日常只在本地留提交，不推 GitHub 远端。
+2. **收尾部署（助手自动）**：commit 后收尾跑 `npm run ship`（改了后端就用 `npm run ship:server`），构建并把产物推到服务器；ship 不动 Git、不升版本、不打 tag。线上服务器靠 ship 同步产物。
+3. **release（用户手动，助手不碰）**：版本位判定、CHANGELOG 冻结、打注解 tag、`push --follow-tags` 全部由用户手动执行；助手不跑 `npm run release`，也不替用户升版本、打标签或推送远端。
+
+### 版本与 CHANGELOG
 
 - 版本号唯一来源：根 `package.json`，`client/` 与 `server/` 三处同步。
 - 版本位由改动性质决定：
@@ -121,10 +133,10 @@ npm run release    # 发版：构建通过 → 升版本 → commit + tag → pu
 | 新功能、界面重构、默认行为变化 | MINOR |
 | 修缺陷、样式文案、内部重构 | PATCH |
 
-- 纯文档、测试、依赖升级不单独占版本号，随下一次一起发。
-- **收尾走 `npm run release`**：跑回归、过门禁 → 定版本位 → 构建通过 → 升版本 → commit + 注解标签 `vX.Y.Z` → `push --follow-tags` → 同步服务器；不手工 `git commit` / `push`。只想推产物用 `npm run ship`，连后端并重启用 `npm run ship:server`。
-- CHANGELOG 由发布脚本插入版本节，要点经 `--message` / `--notes` 传入；提交信息格式、tag 规则、CHANGELOG 写法见 `docs/GIT-RULES.md`，本文件不重复。
-- 打完版用 `grep -rn "<旧版本>"` 确认没有残留。
+- **版本号占用**：纯文档、测试、依赖升级不单独占版本号，随下一次 release 一起发。
+- **CHANGELOG**：平时在本地 `[未发布]` 段人工记录要点；release 时由用户手动冻结为新版本节。分类与写法见 `docs/GIT-RULES.md`。
+- 打版后用 `grep -rn "<旧版本>"` 确认没有残留。
+- 提交信息格式、tag 规则、CHANGELOG 细则见 `docs/GIT-RULES.md`，本文件不重复。
 
 ## 10. 部署
 

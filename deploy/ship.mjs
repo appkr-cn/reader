@@ -4,7 +4,7 @@
 //   node deploy/ship.mjs --server --restart    连后端一起同步并重启服务
 //   node deploy/ship.mjs --dry-run             只打印将执行的命令，不连服务器
 // 依赖：本机 tar（Windows 10+ 自带）、ssh / scp（Windows 自带 OpenSSH 客户端）
-// 配置：deploy/host.json（模板见 _shipkit/deploy/host.example.json，含服务器地址，已被 .gitignore 忽略）
+// 配置：deploy/host.json（模板见 deploy/host.example.json，含服务器地址，已被 .gitignore 忽略）
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -37,7 +37,7 @@ function run(bin, args, opts = {}) {
 }
 
 if (!fs.existsSync(CFG_PATH)) {
-  die(`还没有配置。复制 _shipkit/deploy/host.example.json 为 deploy/host.json，填好 host / user / appDir 后再跑一次`);
+  die(`还没有配置。复制 deploy/host.example.json 为 deploy/host.json，填好 host / user / appDir 后再跑一次`);
 }
 
 const cfg = JSON.parse(fs.readFileSync(CFG_PATH, 'utf8'));

@@ -1,0 +1,13 @@
+{
+  "name": "reader",
+  "host": "192.168.0.10",
+  "user": "me",
+  "sshPort": 22,
+  "appDir": "/opt/apps/reader",
+  "service": "reader",
+  "appPort": 3104,
+  "healthPath": "/api/status",
+  "distDir": "client/dist",
+  "remoteDist": "client/dist",
+  "serverDir": "server"
+}
