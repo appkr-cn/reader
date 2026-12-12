@@ -71,15 +71,16 @@ html[data-ui="light"] {
 html[data-ui="dark"] {
   color-scheme: dark;
 
-  --app-bg: #0a0b0b;
-  --app-bg-2: #0f1111;
-  --app-panel: #121414;
-  --app-panel-soft: #171919;
-  --app-ink: #f1f3f2;
-  --app-muted: #99a09e;
-  --app-dim: #626966;
-  --app-line: rgba(255, 255, 255, 0.12);
-  --app-line-strong: rgba(255, 255, 255, 0.26);
+  /* 雅黑：中性石墨灰，明度略高、偏中性 */
+  --app-bg: #101112;
+  --app-bg-2: #151718;
+  --app-panel: #1a1c1d;
+  --app-panel-soft: #202223;
+  --app-ink: #eceeed;
+  --app-muted: #a3aaa7;
+  --app-dim: #717875;
+  --app-line: rgba(255, 255, 255, 0.13);
+  --app-line-strong: rgba(255, 255, 255, 0.28);
 
   --app-accent: #53ff18;
   --app-accent-strong: #53ff18;
@@ -99,6 +100,21 @@ html[data-ui="dark"] {
 
   --app-grid: rgba(255, 255, 255, 0.05);
   --app-backdrop: rgba(10, 11, 11, 0.84);
+}
+
+/* 夜间：冷调深蓝黑，比雅黑更深、带冷蓝底 */
+html[data-ui="dark"][data-theme="dark"] {
+  --app-bg: #0b0e12;
+  --app-bg-2: #10141a;
+  --app-panel: #141922;
+  --app-panel-soft: #1a2029;
+  --app-ink: #dce4ec;
+  --app-muted: #93a1b0;
+  --app-dim: #62707e;
+  --app-line: rgba(150, 180, 210, 0.14);
+  --app-line-strong: rgba(150, 180, 210, 0.28);
+  --app-grid: rgba(150, 180, 210, 0.06);
+  --app-backdrop: rgba(11, 14, 18, 0.84);
 }
 
 /* --------------------------------------------------------------- 通用元件 */

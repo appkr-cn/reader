@@ -633,7 +633,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
             <p class="app-label">READING THEME / 阅读主题</p>
             <div class="theme-row">
               <button
-                v-for="t in [['eyeCare','护眼','#e9f0e4'],['yabei','雅黑','#202124'],['dark','夜间','#16181c'],['sepia','羊皮纸','#e8dcc3']]"
+                v-for="t in [['eyeCare','护眼','#C7EDCC'],['yabei','雅黑','#232527'],['dark','夜间','#12151b'],['sepia','羊皮纸','#e8dcc3']]"
                 :key="t[0]"
                 class="theme-cell"
                 :class="{ on: store.settings.theme === t[0] }"

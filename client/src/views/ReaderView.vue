@@ -380,7 +380,7 @@ async function onImport(items) {
       </div>
       <div class="set-row"><span>主题</span>
         <div class="swatches">
-          <span v-for="t in [['eyeCare','#e9f0e4'],['yabei','#202124'],['dark','#16181c'],['sepia','#e8dcc3']]" :key="t[0]"
+          <span v-for="t in [['eyeCare','#C7EDCC'],['yabei','#232527'],['dark','#12151b'],['sepia','#e8dcc3']]" :key="t[0]"
             class="swatch" :class="{ on: store.settings.theme === t[0] }" :style="{ background: t[1] }"
             @click="store.updateSetting('theme', t[0])" />
         </div>
